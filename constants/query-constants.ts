@@ -1,0 +1,1 @@
+export const PAY_TRANSACTION_REFRESH_MS = 60000;
