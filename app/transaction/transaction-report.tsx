@@ -30,7 +30,7 @@ import {
   Hash,
   FileText,
   AlertTriangle,
-  QrCode,
+  QrCode as QrCodeIcon,
   Calendar,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
@@ -51,6 +51,7 @@ import {
   shareViaWhatsApp,
   presentShareMenu,
 } from '@/utils/share-receipt';
+import { QrCode } from '@/components/ui/QrCode';
 import { formatUserName, getTypeIcon } from "@/utils";
 
 const GOLD = '#C5A028';
@@ -61,10 +62,6 @@ const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
-
-function getQRCodeUrl(data: string, size: number = 200): string {
-  return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(data)}&color=C5A028&bgcolor=FFFFFF&margin=8`;
-}
 
 export default function TransactionReportScreen() {
   const { colors } = useTheme();
@@ -142,8 +139,6 @@ export default function TransactionReportScreen() {
   const qrData = useMemo(() => {
     return `TENCOINX-VERIFY|ID:${report.meta.reportId}|HASH:${report.meta.verificationHash}|UID:${customerData.uid}|PERIOD:${periodLabel}|GEN:${report.meta.dateGenerated}`;
   }, [report.meta, customerData.uid, periodLabel]);
-
-  const qrCodeUrl = useMemo(() => getQRCodeUrl(qrData), [qrData]);
 
   const buildHtml = useCallback(() => {
     const txs = report.weeks.flatMap(w => w.transactions.map(t => ({
@@ -670,15 +665,11 @@ export default function TransactionReportScreen() {
 
             <View style={s.qrSection}>
               <View style={s.qrHeader}>
-                <QrCode size={16} color={GOLD} />
+                <QrCodeIcon size={16} color={GOLD} />
                 <Text style={[s.qrTitle, { color: colors.text }]}>Scan to Verify Report</Text>
               </View>
-              <View style={[s.qrContainer, { backgroundColor: '#FFFFFF', borderColor: GOLD_BORDER }]}>
-                <Image
-                  source={{ uri: qrCodeUrl }}
-                  style={s.qrImage}
-                  contentFit="contain"
-                />
+              <View style={[s.qrContainer, { borderColor: colors.border }]}>
+                <QrCode value={qrData} size={180} accessibilityLabel="QR code to verify this report" />
               </View>
               <Text style={[s.qrNote, { color: colors.textMuted }]}>
                 Scan this QR code to verify the authenticity of this report
@@ -1162,14 +1153,10 @@ const s = StyleSheet.create({
     fontWeight: '700' as const,
   },
   qrContainer: {
-    padding: 12,
+    padding: 8,
     borderRadius: 16,
-    borderWidth: 2,
+    borderWidth: 1,
     marginBottom: 8,
-  },
-  qrImage: {
-    width: 180,
-    height: 180,
   },
   qrNote: {
     fontSize: 11,

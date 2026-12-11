@@ -16,6 +16,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCryptoApi } from '@/contexts/app/CryptoApiContext';
 import { useFeatureAccess } from '@/hooks/useFeatureAccess';
+import { QrCode } from '@/components/ui/QrCode';
 import FeatureRestrictionNotice from '@/components/FeatureRestrictionNotice';
 import SupportedTokenSelector from '@/components/SupportedTokenSelector';
 import { DisplayToken, SupportedBlockchain } from '@/types/crypto';
@@ -56,8 +57,6 @@ export default function ReceiveScreen() {
   const [walletAddress, setWalletAddress] = useState<string>('');
   const [addressLoading, setAddressLoading] = useState(false);
   const [hideAddressComponent, setHideAddressComponent] = useState(false);
-
-  const qrUrl = walletAddress ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${walletAddress}&bgcolor=1A1D23&color=EAECEF` : '';
 
   const loadAddress = useCallback(async (chain: SupportedBlockchain) => {
     setAddressLoading(true);
@@ -140,8 +139,12 @@ export default function ReceiveScreen() {
         )}
 
         <View style={[styles.qrCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={[styles.qrContainer, { backgroundColor: '#FFFFFF' }]}>
-            {(addressLoading || hideAddressComponent) ? <Loader size={32} color={colors.textMuted} /> : <Image source={{ uri: qrUrl }} style={styles.qrImage} contentFit="contain" />}
+          <View style={[styles.qrContainer, { backgroundColor: colors.surfaceLight }]}>
+            {(addressLoading || hideAddressComponent) ? (
+              <Loader size={32} color={colors.textMuted} />
+            ) : (
+              <QrCode value={walletAddress} size={200} accessibilityLabel={`QR code for your ${selectedToken?.symbol} deposit address`} />
+            )}
           </View>
           <Text style={[styles.addressTitle, { color: colors.textSecondary }]}>Your {selectedToken?.symbol} Address</Text>
           <Text style={[styles.addressText, { color: colors.text }]}>{walletAddress}</Text>
@@ -193,7 +196,6 @@ const styles = StyleSheet.create({
   networkItemName: { fontSize: 14, fontWeight: '500' as const },
   qrCard: { borderRadius: 20, borderWidth: 1, padding: 24, alignItems: 'center', marginTop: 24 },
   qrContainer: { width: 200, height: 200, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
-  qrImage: { width: 180, height: 180 },
   addressTitle: { fontSize: 13, marginBottom: 8 },
   addressText: { fontSize: 14, fontWeight: '500' as const, textAlign: 'center', paddingHorizontal: 10 },
   copyBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 24, paddingVertical: 14, borderRadius: 14, marginTop: 16 },
