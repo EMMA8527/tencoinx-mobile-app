@@ -488,8 +488,31 @@ Two of them have no backend yet:
 - **Data each screen needs (none exists today):** a referral code, link and commission rate per user; counts for friends invited, active referrals, total earned and pending; a referral wallet balance, a withdrawal flow and the ledger entries behind it (money: needs a product spec and a ledger design); attribution of the code at sign-up; fraud and self-referral rules; programme terms.
 
 ### 12.7 Create account
-- **Primary action:** "Create account". One Full name field, Email, Phone number and Password.
-- **Data each screen needs:** a sign-up payload with `fullName` (the D-013 contract change: `first_name` and `last_name` become one field, with first and last derived on the server for providers); field-level uniqueness errors for email and phone; the server's password rules.
+Built from the CEO's sign-up reference (`references/ceo-2026-12-11/signup.jpg`), with one Full name field in place of First, Middle and Last name (D-013).
+- **Primary action:** "Continue", to the phone-code step.
+- **Top to bottom:**
+  - A round back button.
+  - The app icon (56 pt) with the TENCOINX wordmark under it, the "X" in `tint`.
+  - "Create your account" in `display`, then "Join TENCOINX and enjoy secure crypto and fiat services across Africa."
+  - The fields, each with a leading icon:
+    - Full name \*;
+    - Phone number \*, with a country button (flag, +234, chevron);
+    - Email address \*;
+    - Invitation code (Optional);
+    - Password \* and Confirm password \*, each with an eye button.
+  - Two required agreements, "I agree to the TENCOINX Terms and Conditions" and "… Privacy Policy", with the document names as underlined links.
+  - Continue with a trailing arrow.
+  - "Already have an account? Log in".
+  - Soft gold waves sit in two corners, decoration only.
+- **Rules:**
+  - Required fields end in a `danger` asterisk.
+  - Continue is dimmed until every required field has a value and both boxes are ticked.
+  - Errors sit under their field, and every field keeps what was typed.
+- **Data each screen needs:**
+  - A sign-up payload: `fullName`, phone with country code, email, optional `invitationCode`, password, and the accepted Terms and Privacy Policy versions. This is the D-013 contract change: today the API takes `firstName`, `lastName` and `username`; the username becomes server-generated.
+  - Field errors for a taken email or phone and an unknown invitation code.
+  - The server's password rule: 8 to 72 characters, with a letter and a number.
+  - The country list.
 
 ### 12.8 Backend gap summary
 | Need | Used by | Likely state |

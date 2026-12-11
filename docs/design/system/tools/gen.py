@@ -996,52 +996,102 @@ The commission the user has earned from referrals and can take out. It is the on
 - Don't add a gold-filled Withdraw button next to Share, and don't let this card compete with another gold border on the same screen.
 ''')
 
-# ---- Create account form --------------------------------------------------------
-def field(label,inp,hint=None,err=None,idn='f'):
+# ---- Create account form (CEO reference IMG-20261211-WA0013, with one Full name field: D-013) ----
+I['arrowright']='<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>'
+I['ticket']='<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>'
+REQ='<span class="tcx-req" aria-hidden="true">*</span>'
+def su_label(text,idn,req=True,opt=False):
+    tail=REQ if req else ('<span class="body tcx-secondary"> (Optional)</span>' if opt else '')
+    return f'<label class="bodyStrong" for="{idn}">{text}{tail}</label>'
+def su_field(label,idn,control,req=True,opt=False,hint=None,err=None):
+    e=f'<span class="caption tcx-down" id="{idn}-e" role="alert">{err}</span>' if err else ''
     h=f'<span class="caption tcx-secondary" id="{idn}-h">{hint}</span>' if hint and not err else ''
-    e=f'<span class="caption tcx-down" id="{idn}-e">{err}</span>' if err else ''
-    return f'<div class="tcx-field"><label class="bodyStrong" for="{idn}">{label}</label>{inp}{e}{h}</div>'
+    return f'<div class="tcx-field">{su_label(label,idn,req,opt)}{control}{e}{h}</div>'
+def su_input(idn,icon,attrs,value=None,err=False,hint=False,toggle=False,req=True):
+    desc=f' aria-describedby="{idn}-e"' if err else (f' aria-describedby="{idn}-h"' if hint else '')
+    v=f' value="{value}"' if value is not None else ''
+    inv=' aria-invalid="true"' if err else ''
+    rq=' required aria-required="true"' if req else ''
+    end=(f'<button type="button" class="tcx-inputwrap__eye tcx-press" aria-label="Show password" aria-pressed="false">{ic("eyeoff","18")}</button>' if toggle else '')
+    return (f'<div class="tcx-inputwrap tcx-inputwrap--icon"{" data-invalid=\"true\"" if err else ""}>'
+            f'<span class="tcx-inputwrap__lead">{ic(icon,"18")}</span>'
+            f'<input class="tcx-input" id="{idn}" {attrs}{v}{inv}{rq}{desc}>{end}</div>')
+def su_phone(idn,value=None,err=None):
+    v=f' value="{value}"' if value else ''
+    inv=f' aria-invalid="true" aria-describedby="{idn}-e"' if err else ''
+    return (f'<div class="tcx-inputwrap tcx-inputwrap--icon"{" data-invalid=\"true\"" if err else ""}>'
+            f'<button type="button" class="tcx-country tcx-press" aria-label="Country code, Nigeria, plus 234. Change country">'
+            f'<span class="tcx-country__flag" aria-hidden="true">🇳🇬</span><span class="bodyStrong tcx-num">+234</span>{ic("chevdown","14")}</button>'
+            f'<span class="tcx-inputwrap__lead">{ic("phone","18")}</span>'
+            f'<input class="tcx-input tcx-num" id="{idn}" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="Enter phone number"{v}{inv} required aria-required="true"></div>')
+def su_check(idn,doc_name,checked=False,err=None):
+    box=f'<span class="tcx-check__box" aria-hidden="true">{ic("check","14") if checked else ""}</span>'
+    e=f'<span class="caption tcx-down tcx-check__err" id="{idn}-e" role="alert">{err}</span>' if err else ''
+    return (f'<div class="tcx-check"><label class="tcx-check__row tcx-press" for="{idn}">'
+            f'<input type="checkbox" class="tcx-check__input" id="{idn}"{" checked" if checked else ""} required aria-required="true"{" aria-invalid=\"true\" aria-describedby=\""+idn+"-e\"" if err else ""}>'
+            f'{box}<span class="body">I agree to the TENCOINX <a class="tcx-link-u" href="#">{doc_name}</a>{REQ}</span></label>{e}</div>')
 def create_form(state='empty'):
-    err=state=='error'
-    name=f'<div class="tcx-inputwrap"><input class="tcx-input" id="n{state}" autocomplete="name" autocapitalize="words" placeholder="Emma Paul" {"value=\"Emma Paul\"" if err else ""}></div>'
-    email=f'<div class="tcx-inputwrap" {"data-invalid=\"true\"" if err else ""}><input class="tcx-input" id="e{state}" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" {"value=\"emma.paul@gmail\" aria-invalid=\"true\" aria-describedby=\"e"+state+"-e\"" if err else ""}></div>'
-    phone=f'<div class="tcx-inputwrap"><span class="tcx-inputwrap__prefix body tcx-num">+234</span><input class="tcx-input tcx-num" id="p{state}" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="803 123 4567" {"value=\"803 123 4567\"" if err else ""}></div>'
-    pw=f'<div class="tcx-inputwrap"><input class="tcx-input" id="w{state}" type="password" autocomplete="new-password" {"value=\"passw0rd!!\"" if err else ""} aria-describedby="w{state}-h"><button class="tcx-inputwrap__end bodyStrong tcx-press" aria-label="Show password">Show</button></div>'
-    return f'''<form class="tcx-form" aria-label="Create account" onsubmit="return false">
-{field('Full name',name,'Use the name on your ID. You will need it to verify your identity.',idn='n'+state)}
-{field('Email',email,None,'Enter a full email address, like emma@example.com.' if err else None,idn='e'+state)}
-{field('Phone number',phone,'We will text a code to confirm it.',idn='p'+state)}
-{field('Password',pw,'Use 8 or more characters.',idn='w'+state)}
-<button class="tcx-btn tcx-btn--primary tcx-btn--block tcx-press" style="margin-top:4px">Create account</button>
-<p class="caption tcx-legal" style="margin:0">By creating an account you agree to the <a class="tcx-link-inline" href="#">Terms</a> and the <a class="tcx-link-inline" href="#">Privacy policy</a>.</p>
+    """state: empty | error | ready"""
+    s=state; err=s=='error'; ready=s=='ready'; filled=err or ready
+    name=su_input(f'n{s}','userround','autocomplete="name" autocapitalize="words" placeholder="Enter your full name"','Emma Paul' if filled else None,hint=True)
+    phone_=su_phone(f'p{s}','803 123 4567' if filled else None)
+    email=su_input(f'e{s}','mail','type="email" inputmode="email" autocomplete="email" autocapitalize="none" placeholder="Enter your email address"',
+                   'emma.paul@gmail' if err else ('emma.paul@gmail.com' if ready else None),err=err)
+    invite=su_input(f'i{s}','ticket','autocomplete="off" autocapitalize="characters" placeholder="Enter invitation code"','TCX-EMMA24' if ready else None,req=False)
+    pw=su_input(f'w{s}','lock','type="password" autocomplete="new-password" placeholder="Create a password"','tencoin2026' if filled else None,hint=True,toggle=True)
+    cpw=su_input(f'c{s}','lock','type="password" autocomplete="new-password" placeholder="Confirm your password"',
+                 'tencoin2025' if err else ('tencoin2026' if ready else None),err=err,toggle=True)
+    btn=(f'<button class="tcx-btn tcx-btn--primary tcx-btn--block tcx-press"{"" if ready or err else " aria-disabled=\"true\""}>Continue{ic("arrowright","18")}</button>')
+    return f'''<form class="tcx-form tcx-form--signup" aria-label="Create account" novalidate onsubmit="return false">
+{su_field('Full name',f'n{s}',name,hint='As it appears on your ID. You need it to verify your identity.')}
+{su_field('Phone number',f'p{s}',phone_)}
+{su_field('Email address',f'e{s}',email,err='Enter a full email address, like emma@example.com.' if err else None)}
+{su_field('Invitation code',f'i{s}',invite,req=False,opt=True)}
+{su_field('Password',f'w{s}',pw,hint='8 or more characters, with a letter and a number.')}
+{su_field('Confirm password',f'c{s}',cpw,err="Passwords don't match. Type the same password again." if err else None)}
+<div class="tcx-checks">{su_check(f't{s}','Terms and Conditions',ready,'Accept the Terms and Conditions to continue.' if err else None)}{su_check(f'v{s}','Privacy Policy',ready or err)}</div>
+{btn}
+<p class="body tcx-legal" style="margin:0">Already have an account? <a class="tcx-link-inline" href="#">Log in</a></p>
 </form>'''
-C['CreateAccountForm']=(doc('Input',1000,'Create account form','<div class="caption tcx-secondary">Empty</div>'+create_form('empty')+'<div class="caption tcx-secondary" style="margin-top:12px">With an error: the input keeps what was typed</div>'+create_form('error')),
+C['CreateAccountForm']=(doc('Input',1000,'Create account form','<div class="caption tcx-secondary">Empty: Continue is dimmed until the required fields have a value</div>'+create_form('empty')+'<div class="caption tcx-secondary" style="margin-top:12px">With errors, after Continue: every field keeps what was typed</div>'+create_form('error')),
 '''# CreateAccountForm
 
-The sign-up form, compact: **one Full name field**, then Email, Phone number and Password (D-013). It exists to show the full-name rule in context: every form in the app that asks who someone is asks for one "Full name", never first name and last name.
+The sign-up form, built from the CEO's reference (`references/ceo-2026-12-11/signup.jpg`) with one change: **one Full name field** in place of First name, Middle name and Last name (D-013). Every form in the app that asks who someone is asks for one "Full name".
 
-**Provide:** the four values, validation messages from the server, and the submit handler. The API takes one `fullName`. Where a provider (KYC, a bank, a card issuer) needs a first and last name, the backend derives them from the full name; the app never splits it.
+**Provide:** the six values and two agreements, field errors from the server, and the submit handler. The API takes one `fullName`. Where a provider (KYC, a bank, a card issuer) needs name parts, the backend takes them from the verified identity record; the app never splits the name.
 
-**Anatomy**
-- Fields in order: **Full name**, Email, Phone number (a fixed "+234" prefix well, then the number), Password (with a Show/Hide control). Each is the Input pattern: a visible label above in `bodyStrong`, 48 tall, `inputBg`, 1px `borderStrong`, `radius-tile`. Gaps are 12 between fields (`space-md`) and 4 between a label, its field and its hint.
-- Hints sit under the field in `caption` and `textSecondary`: "Use the name on your ID. You will need it to verify your identity." Hints are replaced by the error when there is one.
-- One primary button, "Create account", full width, then the legal line in `caption`, centred.
-- Keyboards and autofill: Full name `autoComplete="name"` with word capitalisation; Email `email-address`; Phone `phone-pad`; Password `newPassword` with the secure toggle.
+**Anatomy, top to bottom (as in the reference)**
+1. **Full name** \\* with a person icon. Placeholder "Enter your full name". Hint: "As it appears on your ID. You need it to verify your identity."
+2. **Phone number** \\* with a country button (flag, "+234", a chevron) then a divider, a phone icon and the number. The country button opens the country sheet; Nigeria is the default.
+3. **Email address** \\* with a mail icon.
+4. **Invitation code** (Optional) with a ticket icon. Prefilled when the app is opened from an invite link.
+5. **Password** \\* with a lock icon and an eye button. Hint: "8 or more characters, with a letter and a number." (the server rule).
+6. **Confirm password** \\* with a lock icon and an eye button.
+7. Two agreement checkboxes, each required: "I agree to the TENCOINX **Terms and Conditions**" and "I agree to the TENCOINX **Privacy Policy**". The document names are underlined links in `primaryLight` that open the document in a sheet without losing what was typed.
+8. One primary button, **Continue** with a trailing arrow, full width.
+9. "Already have an account? **Log in**", centred.
+
+**Field pattern**
+- Label above in `bodyStrong`; a required field ends in a `danger` asterisk; the optional field says "(Optional)" in `textSecondary`. The asterisk is decoration: the input carries `required`.
+- Field: 48 tall, `inputBg`, 1px `borderStrong`, `radius-tile`; an 18 pt leading icon in `textSecondary`, 12 from the left edge; the value in `body`; placeholder in `textMuted`.
+- Eye button: 18 pt eye-off icon, a 44 pt hit area, label "Show password" (then "Hide password").
+- Checkbox: 20 pt box, `radius` 6, 1.5px `borderStrong`; checked fills with `tint` and shows the check in `onPrimary`. The whole row is the hit area (at least 44 tall).
+- Gaps: 12 between fields, 4 between a label, its field and its hint.
 
 **States**
-- **Focus:** a 1.5px `tint` border on the field. **Filled:** value in `text`.
-- **Error:** a `danger` border and a `caption` message in `danger` that names the cause and the fix: "Enter a full email address, like emma@example.com." The field keeps what was typed. Validate on blur and again on submit; never block typing.
-- **Submitting:** the button shows its inline spinner at the same width, and the form is read-only.
-- **Server error:** a banner above the form, for what no single field explains ("We couldn't create your account. Check your connection and try again.").
+- **Empty:** Continue is dimmed (`aria-disabled`) until every required field has a value and both boxes are ticked. It still responds to a press by listing what is missing.
+- **Focus:** a 1.5px `tint` border.
+- **Error:** a `danger` border and a `caption` message under the field that names the fix ("Passwords don't match. Type the same password again."). The field keeps what was typed. Validate on blur and on Continue; never block typing. An unticked agreement gets its message under the row.
+- **Submitting:** the button shows its spinner at the same width; the form is read-only.
+- **Server error:** a banner above the form for what no single field explains.
 
-**Accessibility**
-- Every field has a real label, linked to its input. Errors are linked with `aria-describedby` and announced. The Show control has the label "Show password" and toggles to "Hide password".
+**Keyboards and autofill:** Full name `textContentType="name"`, word capitalisation; Phone `phone-pad`, `telephoneNumber`; Email `email-address`, no capitalisation; Invitation code upper case, no autocorrect; both passwords `newPassword`, secure entry.
 
-**Do**
-- Ask once: "Full name". Show the same full name back in the Home greeting.
+**Accessibility:** every field has a real label linked to its input; errors are linked with `aria-describedby` and announced; the country button reads "Country code, Nigeria, plus 234. Change country".
 
 **Don't**
-- Don't ask for first name and last name, middle name, or a title as separate fields, and don't rely on the placeholder as the label.
+- Don't ask for first, middle and last name as separate fields.
+- Don't rely on the placeholder as the label.
 - Don't put a tab bar on this screen: the user is not signed in.
 ''')
 # ====================================================================================
@@ -1273,28 +1323,45 @@ Invite friends and earn a share of their trading fees. **Designed only: Refer & 
 ''')
 
 # ---- Create account -------------------------------------------------------------
-ca_top=lambda:screenbar('Create your account','It takes about two minutes.',end='')+''
-ca=screens([(ca_top()+create_form('empty'),None,'dark',None,{'bar':False}),(ca_top()+create_form('empty'),None,'light',None,{'bar':False}),(ca_top()+create_form('error'),None,'dark','with an error, the input keeps what was typed',{'bar':False})])
+WAVES=('<svg class="tcx-waves tcx-waves--top" viewBox="0 0 220 140" aria-hidden="true"><path d="M220 0v118c-34-36-78-40-118-30C62 98 30 70 18 0Z"/><path class="tcx-waves__line" d="M220 34c-30 22-70 30-104 20C86 46 64 26 56 0"/></svg>'
+       '<svg class="tcx-waves tcx-waves--bottom" viewBox="0 0 220 120" aria-hidden="true"><path d="M0 120V36c34 28 76 38 116 30 40-8 74 2 104 54Z"/><path class="tcx-waves__line" d="M0 78c38 22 80 26 118 18 34-7 62 4 84 24"/></svg>')
+def ca_top():
+    return ('<div class="tcx-signup__top"><button class="tcx-iconbtn tcx-iconbtn--round tcx-press" aria-label="Back">'+ic('back')+'</button>'
+            '<div class="tcx-brand"><span class="tcx-appicon" role="img" aria-label="TENCOINX"></span>'
+            '<span class="tcx-wordmark" aria-hidden="true">TENCOIN<span>X</span></span></div></div>'
+            '<div class="tcx-signup__head"><h1 class="display" style="margin:0">Create your account</h1>'
+            '<p class="body tcx-secondary" style="margin:0">Join TENCOINX and enjoy secure crypto and fiat services across Africa.</p></div>')
+def ca_body(state): return f'<div class="tcx-signup">{WAVES}{ca_top()}{create_form(state)}</div>'
+ca=screens([(ca_body('empty'),None,'dark',None,{'bar':False}),(ca_body('empty'),None,'light',None,{'bar':False}),
+            (ca_body('error'),None,'dark','with errors after Continue',{'bar':False}),(ca_body('ready'),None,'light','ready to continue',{'bar':False})])
 C['CreateAccountScreen']=(doc('Screens',900,'Create account screen',ca,wide=True,themed=False),
 '''# CreateAccountScreen
 
-The first screen a new customer sees after the welcome pages. It shows the full-name rule in place (D-013): one "Full name" field, then Email, Phone number and Password.
+The sign-up screen, as the CEO's reference lays it out (`references/ceo-2026-12-11/signup.jpg`), with one Full name field in place of First, Middle and Last name (D-013).
 
-**Primary action:** "Create account".
+**Primary action:** "Continue" (to the phone-code step).
 
-**Components:** ScreenBar (back, title and a one-line subtitle), CreateAccountForm, the legal line. **There is no tab bar on this screen**: the user is not signed in, so there is nowhere to navigate to. It is the one screen in this set that leaves it out.
+**Layout, top to bottom**
+- A round back button (40 pt, 44 pt hit area) at the top left.
+- The brand, centred: the app icon (56 pt, `radius-tile` 14) and the TENCOINX wordmark under it, "TENCOIN" in `text` and the "X" in `tint`, 18 pt, weight 800.
+- Title "Create your account" in `display`, centred; one line under it in `body` and `textSecondary`: "Join TENCOINX and enjoy secure crypto and fiat services across Africa."
+- CreateAccountForm: Full name, Phone number, Email address, Invitation code (optional), Password, Confirm password, the two agreements, Continue, and "Already have an account? Log in".
+- Two soft gold waves in the top-right and bottom-left corners, the brand's version of the reference's orange swoosh: `primarySoft` fill and a 1px `primaryBorder` line, behind everything, decorative only (hidden from screen readers), never under a field.
+
+**No tab bar:** the user is not signed in.
 
 **Behaviour**
-- Full name takes one field, with word capitalisation. The Home greeting later shows exactly what was typed here ("Emma Paul"), and the `@username` is generated by the server.
-- Validate on blur and on submit; never block typing. The button is enabled as soon as all four fields have a value, and its press reports every problem at once.
-- After success the user lands on the phone-code step; the full name is never re-asked.
+- Validate on blur and on Continue; never block typing. Continue is dimmed until every required field has a value and both boxes are ticked; a press while dimmed lists what is missing.
+- The invitation code is prefilled from an invite link and stays editable.
+- After Continue the user confirms the phone with a code; nothing typed here is asked again. The Home greeting later shows the full name exactly as typed ("Emma Paul"), and the `@username` is generated by the server.
 
-**States:** empty (first phone), with errors (second phone, the email is malformed and keeps its text), submitting (the button shows its spinner), and a server banner for failures no field explains.
+**States shown:** empty (dark and light), with errors after Continue (dark: the email is malformed, the passwords don't match, Terms not accepted; every field keeps its text), and ready (light: everything filled, both boxes ticked, Continue enabled).
 
-**Data each screen needs**
-- A sign-up payload with `fullName`, email, phone number, and password. **This is the contract change in D-013** (`first_name` and `last_name` become one full-name field); the backend derives a first and last name from it for providers that need them.
-- A uniqueness check for email and phone, returned as field errors.
-- Password rules from the server, so the hint stays in step with them.
+**Data the screen needs**
+- Sign-up payload: `fullName`, phone (with country code), email, optional `invitationCode`, password, and the accepted Terms and Privacy Policy versions. **Contract change (D-013):** today's API takes `firstName`, `lastName` and a `username`; it moves to one `fullName` and a server-generated username.
+- Field errors from the server for a taken email or phone and an unknown invitation code.
+- The password rule from the server (today: 8 to 72 characters, at least one letter and one number).
+- The country list for the code picker (Nigeria first).
 ''')
 
 # ---- Cover: the same artwork in both themes -----------------------------------------
