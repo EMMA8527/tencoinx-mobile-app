@@ -147,13 +147,6 @@ export const [ApiProvider, useApi] = createContextHook(() => {
     [marketQuery],
   );
 
-  const getCoinBalance = useCallback(
-    (_symbol: string): number => {
-      return 0;
-    },
-    [],
-  );
-
   // Buy and sell screens use the matching side of the trade rate; 0 until the overview loads
   const usdtRate = useMemo(
     () => ({
@@ -179,7 +172,6 @@ export const [ApiProvider, useApi] = createContextHook(() => {
     marketRefetch: marketRefetch,
 
     getLivePrice,
-    getCoinBalance,
 
     usdtRate,
     rateLoading: overviewLoading,
@@ -205,12 +197,6 @@ export const [ApiProvider, useApi] = createContextHook(() => {
     sendPhoneOtpPending: sendPhoneOtpMutation.isPending,
     verifyPhoneOtp: verifyPhoneOtpMutation.mutateAsync,
     verifyPhoneOtpPending: verifyPhoneOtpMutation.isPending,
-
-    convertCrypto: Object.assign(
-      async (_params: any) => ({ success: true, message: 'Conversion completed', toAmount: 0, rate: 1, fee: 0 }),
-      { mutateAsync: async (_params: any) => ({ success: true, message: 'Conversion completed', toAmount: 0, rate: 1, fee: 0 }) },
-    ),
-    convertCryptoPending: false,
 
     termiiService: null,
   };

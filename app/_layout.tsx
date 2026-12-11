@@ -13,6 +13,7 @@ import { RemoteConfigProvider } from "@/contexts/RemoteConfigContext";
 import { ApiProvider } from "@/contexts/ApiContext";
 import { NotificationProvider } from "@/contexts/NotificationContext";
 import { ReferralProvider } from "@/contexts/ReferralContext";
+import { MarketPrefsProvider } from "@/contexts/MarketPrefsContext";
 import { LoginPromptProvider } from "@/contexts/LoginPromptContext";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PayApiProvider } from "@/contexts/app/PayApiContext";
@@ -274,28 +275,30 @@ export default function RootLayout() {
                     <CryptoApiProvider>
                       <NotificationProvider>
                         <ReferralProvider>
-                          <SafeAreaProvider
-                            style={{
-                              flex: 1,
-                              backgroundColor: LAUNCH_BACKGROUND,
-                            }}
-                          >
-                            <RootLayoutNav />
-                            <FlashMessage
-                              duration={5000}
-                              position="top"
-                              statusBarHeight={40}
-                              textStyle={{}}
-                              titleStyle={
-                                {
-                                  fontSize: 16,
-                                  fontWeight: "400",
-                                  color: "#FFF",
-                                  lineHeight: 24,
-                                } as TextStyle
-                              }
-                            />
-                          </SafeAreaProvider>
+                          <MarketPrefsProvider>
+                            <SafeAreaProvider
+                              style={{
+                                flex: 1,
+                                backgroundColor: LAUNCH_BACKGROUND,
+                              }}
+                            >
+                              <RootLayoutNav />
+                              <FlashMessage
+                                duration={5000}
+                                position="top"
+                                statusBarHeight={40}
+                                textStyle={{}}
+                                titleStyle={
+                                  {
+                                    fontSize: 16,
+                                    fontWeight: "400",
+                                    color: "#FFF",
+                                    lineHeight: 24,
+                                  } as TextStyle
+                                }
+                              />
+                            </SafeAreaProvider>
+                          </MarketPrefsProvider>
                         </ReferralProvider>
                       </NotificationProvider>
                     </CryptoApiProvider>

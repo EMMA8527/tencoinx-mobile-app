@@ -10,9 +10,9 @@ export interface SectionHeaderProps {
   title: string;
   /** LIVE badge: real-time data only. */
   live?: boolean;
-  /** Shows "View All" with a chevron on the right. */
+  /** Shows "View all" with a chevron on the right. */
   onViewAll?: () => void;
-  /** Screen-reader label for View All, e.g. "View all market prices". */
+  /** Screen-reader label for View all, e.g. "View all market prices". */
   viewAllLabel?: string;
 }
 
@@ -28,12 +28,7 @@ export function SectionHeader({ title, live = false, onViewAll, viewAllLabel }: 
         {live ? (
           <View accessible accessibilityLabel="Live prices" style={[styles.live, { backgroundColor: colors.success }]}>
             {/* `background` on the success fill: 9.5:1 in dark, 4.9:1 in light (white on the dark-mode green is only 2.2:1) */}
-            <Text
-              variant="captionStrong"
-              color="background"
-              style={styles.liveText}
-              importantForAccessibility="no"
-            >
+            <Text variant="tab" color="background" style={styles.liveText} importantForAccessibility="no">
               LIVE
             </Text>
           </View>
@@ -47,9 +42,9 @@ export function SectionHeader({ title, live = false, onViewAll, viewAllLabel }: 
         >
           <View style={styles.viewAllInner}>
             <Text variant="bodyStrong" color="primaryLight">
-              View All
+              View all
             </Text>
-            <ChevronRight size={18} color={colors.primaryLight} strokeWidth={1.75} />
+            <ChevronRight size={16} color={colors.primaryLight} strokeWidth={1.75} />
           </View>
         </PressableScale>
       ) : null}
@@ -65,8 +60,9 @@ const styles = StyleSheet.create({
     minHeight: layout.touchTarget,
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
-  live: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radii.headerButton / 2 },
-  liveText: { letterSpacing: 0.4 },
+  live: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radii.full },
+  // 10 pt bold uppercase, as the LIVE and NEW badges are in DESIGN.md section 3
+  liveText: { letterSpacing: 0.4, fontWeight: '700' },
   viewAll: { minHeight: layout.touchTarget, justifyContent: 'center', paddingLeft: 8 },
   viewAllInner: { flexDirection: 'row', alignItems: 'center', gap: 2 },
 });

@@ -16,8 +16,15 @@ export interface ActionTileProps {
   testID?: string;
 }
 
-/** One of five equal tiles in a row: surface, hairline, radius 14, a 40 pt gold ring with a 20 pt gold icon. */
-export function ActionTile({ icon: Icon, label, onPress, disabled = false, accessibilityHint, testID }: ActionTileProps) {
+/** One of five equal tiles in a row: surface, hairline, radius 12, 64 pt tall, a 32 pt gold ring with an 18 pt gold icon. */
+export function ActionTile({
+  icon: Icon,
+  label,
+  onPress,
+  disabled = false,
+  accessibilityHint,
+  testID,
+}: ActionTileProps) {
   const { colors } = useTheme();
 
   return (
@@ -36,7 +43,7 @@ export function ActionTile({ icon: Icon, label, onPress, disabled = false, acces
       ]}
     >
       <View style={[styles.ring, { borderColor: colors.tint }]}>
-        <Icon size={20} color={colors.tint} strokeWidth={1.75} />
+        <Icon size={18} color={colors.tint} strokeWidth={1.75} />
       </View>
       <Text
         variant="bodyStrong"
@@ -55,14 +62,13 @@ export function ActionTile({ icon: Icon, label, onPress, disabled = false, acces
 const styles = StyleSheet.create({
   tile: { flex: 1 },
   content: {
-    // The reference tile is ~70 pt; a 40 pt ring plus the label needs a little more
-    minHeight: layout.tileHeight + 8,
+    minHeight: layout.tileHeight,
     borderRadius: radii.tile,
     borderWidth: layout.hairline,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    paddingVertical: 8,
+    paddingVertical: 4,
     paddingHorizontal: 2,
   },
   ring: {

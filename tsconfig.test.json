@@ -1,0 +1,9 @@
+{
+  // Type-checks the node:test util tests only. They import with the .ts extension because Node's native TypeScript
+  // support needs it, and TypeScript only allows that with this flag (kept out of the app config).
+  // Run: npx tsc -p tsconfig.test.json
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "allowImportingTsExtensions": true, "noEmit": true },
+  "include": ["utils/**/*.ts"],
+  "exclude": []
+}

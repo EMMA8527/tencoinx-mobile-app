@@ -18,6 +18,9 @@ export interface HeroBalanceCardProps {
   /** Total in USD; `null` when the backend has no exchange rate to value it. */
   totalUsd: number | null;
   cryptoUsd: number | null;
+  /** The fiat wallet in its own currency, already formatted ("₦46,440.00"); `null` when there is no fiat wallet. */
+  fiatDisplay: string | null;
+  /** The fiat wallet's dollar value, shown as "≈ $46.44" under it; `null` hides the line. */
   fiatUsd: number | null;
   /** 24h change of the portfolio and of the crypto side; `null` hides them (no data). */
   totalChange24h: number | null;
@@ -33,12 +36,17 @@ const MASK = '••••••';
 const MASK_SHORT = '••••';
 
 /** Shrinks the figure by length so it never wraps (display is `maxFontSizeMultiplier` 1.15 as well). */
-const displaySize = (text: string): number => (text.length > 13 ? 22 : text.length > 11 ? 26 : 30);
+const displaySize = (text: string): number => (text.length > 13 ? 20 : text.length > 11 ? 24 : 26);
 
+/**
+ * The one hero per screen: the USD total with its 24h move and chart, then the crypto and fiat split.
+ * Fiat is shown in its own currency with its dollar value beneath.
+ */
 export function HeroBalanceCard({
   loading,
   totalUsd,
   cryptoUsd,
+  fiatDisplay,
   fiatUsd,
   totalChange24h,
   cryptoChange24h,
@@ -51,76 +59,97 @@ export function HeroBalanceCard({
 
   if (loading) return <HeroSkeleton />;
 
-  const money = (value: number | null, mask: string): string =>
-    hidden ? mask : value === null ? '—' : formatUsdValue(value);
-  const figure = money(totalUsd, MASK);
-  const spoken = hidden ? 'Total balance hidden' : totalUsd === null ? 'Total balance unavailable' : `Total balance ${formatUsdValue(totalUsd)}`;
+  const usd = (value: number | null, mask: string): string =>
+    hidden ? mask : value === null ? '–' : formatUsdValue(value);
+  const figure = usd(totalUsd, MASK);
+  const spoken = hidden
+    ? 'Total balance hidden'
+    : totalUsd === null
+      ? 'Total balance unavailable'
+      : `Total balance ${formatUsdValue(totalUsd)}`;
+  const fiatAmount = hidden ? MASK_SHORT : (fiatDisplay ?? '–');
+  const fiatEstimate = fiatUsd === null ? null : hidden ? MASK_SHORT : formatUsdValue(fiatUsd);
 
   return (
     <HeroCard testID="home-hero">
-      <View style={styles.top}>
-        <View style={styles.chart}>
-          <Sparkline data={hidden ? [] : series} variant="hero" animate style={styles.chartFill} />
-        </View>
-
-        <View style={styles.rows}>
-        <View style={styles.row}>
+      <View style={styles.body}>
+        <View style={styles.top}>
           <View style={styles.titleRow}>
-            <Text variant="headline">Total Balance</Text>
+            <Text variant="headline">Total balance</Text>
             <IconButton
               icon={hidden ? EyeOff : Eye}
               variant="plain"
               color="textSecondary"
               accessibilityLabel={hidden ? 'Show balances' : 'Hide balances'}
               onPress={onToggleHidden}
+              // Drawn inline, hit at 44: the vertical overlap with the row is margin, not hit area
               style={styles.eye}
             />
           </View>
-          <PressableScale accessibilityLabel="My Portfolio" onPress={onOpenPortfolio} style={styles.portfolioHit}>
+          <PressableScale accessibilityLabel="My portfolio" onPress={onOpenPortfolio} style={styles.portfolioHit}>
             <View style={[styles.portfolio, { backgroundColor: colors.surfaceLight, borderColor: colors.border }]}>
               <ChartPie size={16} color={colors.text} strokeWidth={1.75} />
-              <Text variant="caption">My Portfolio</Text>
+              <Text variant="caption">My portfolio</Text>
               <ChevronRight size={16} color={colors.textSecondary} strokeWidth={1.75} />
             </View>
           </PressableScale>
         </View>
 
-        <Text variant="caption" color="textSecondary" style={styles.sub}>
+        <Text variant="caption" color="textSecondary">
           USD equivalent
         </Text>
-        <Text
-          variant="display"
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.7}
-          accessibilityLabel={spoken}
-          style={[styles.figure, { fontSize: displaySize(figure), lineHeight: displaySize(figure) + 6 }]}
-        >
-          {figure}
-        </Text>
-        <View style={styles.changeRow}>
-          <ChangePill value={totalChange24h} variant="pill" />
-          {totalChange24h !== null ? (
-            <Text variant="caption" color="textSecondary">
-              24h
+
+        <View style={styles.figureRow}>
+          <View style={styles.figureCol}>
+            <Text
+              variant="display"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+              accessibilityLabel={spoken}
+              style={{ fontSize: displaySize(figure), lineHeight: displaySize(figure) + 6 }}
+            >
+              {figure}
             </Text>
-          ) : null}
-        </View>
+            <View style={styles.changeRow}>
+              <ChangePill value={totalChange24h} variant="pill" />
+              {totalChange24h !== null ? (
+                <Text variant="caption" color="textSecondary">
+                  24h
+                </Text>
+              ) : null}
+            </View>
+          </View>
+          <Sparkline data={hidden ? [] : series} variant="hero" animate style={styles.chart} />
         </View>
       </View>
 
-      <View style={[styles.divider, { backgroundColor: colors.border }]} />
-
-      <View style={styles.split}>
+      <View style={[styles.split, { borderTopColor: colors.border }]}>
         <SplitHalf
           label="Crypto"
           dot={colors.primary}
-          amount={money(cryptoUsd, MASK_SHORT)}
-          change={cryptoChange24h}
-          hidden={hidden}
-        />
-        <View style={[styles.splitRule, { backgroundColor: colors.border }]} />
-        <SplitHalf label="Fiat" dot={colors.textSecondary} amount={money(fiatUsd, MASK_SHORT)} change={null} hidden={hidden} />
+          amount={usd(cryptoUsd, MASK_SHORT)}
+          spoken={`Crypto ${hidden ? 'hidden' : usd(cryptoUsd, MASK_SHORT)}`}
+        >
+          <ChangePill value={cryptoChange24h} />
+        </SplitHalf>
+        <View style={[styles.rule, { backgroundColor: colors.border }]} />
+        <SplitHalf
+          label="Fiat"
+          dot={colors.success}
+          amount={fiatAmount}
+          spoken={
+            hidden
+              ? 'Fiat hidden'
+              : `Fiat ${fiatDisplay ?? 'unavailable'}${fiatEstimate ? `, about ${fiatEstimate}` : ''}`
+          }
+        >
+          {fiatEstimate ? (
+            <Text variant="caption" color="textSecondary" tabular numberOfLines={1}>
+              {`≈ ${fiatEstimate}`}
+            </Text>
+          ) : null}
+        </SplitHalf>
       </View>
     </HeroCard>
   );
@@ -130,29 +159,27 @@ function SplitHalf({
   label,
   dot,
   amount,
-  change,
-  hidden,
+  spoken,
+  children,
 }: {
   label: string;
   dot: string;
   amount: string;
-  change: number | null;
-  hidden: boolean;
+  spoken: string;
+  children: React.ReactNode;
 }) {
   return (
-    <View style={styles.half} accessible accessibilityLabel={`${label} ${hidden ? 'hidden' : amount}`}>
-      <View style={styles.halfHead}>
-        <View style={styles.halfLabel}>
-          <View style={[styles.dot, { backgroundColor: dot }]} />
-          <Text variant="bodyStrong" importantForAccessibility="no">
-            {label}
-          </Text>
-        </View>
-        <ChangePill value={change} />
+    <View style={styles.half} accessible accessibilityLabel={spoken}>
+      <View style={styles.halfLabel}>
+        <View style={[styles.dot, { backgroundColor: dot }]} />
+        <Text variant="bodyStrong" importantForAccessibility="no">
+          {label}
+        </Text>
       </View>
       <Text variant="figure" color="primaryLight" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
         {amount}
       </Text>
+      <View style={styles.sub}>{children}</View>
     </View>
   );
 }
@@ -161,28 +188,33 @@ function HeroSkeleton() {
   const { colors } = useTheme();
   return (
     <HeroCard testID="home-hero-loading" accessibilityLabel="Loading balance" accessibilityRole="progressbar">
-      <View style={styles.top}>
-        <View style={[styles.row, styles.skelRow]}>
-          <Skeleton width={130} height={22} />
-          <Skeleton width={128} height={32} radius={radii.headerButton} />
+      <View style={styles.body}>
+        <View style={[styles.top, styles.skelTop]}>
+          <Skeleton width={120} height={18} />
+          <Skeleton width={112} height={32} radius={radii.headerButton} />
         </View>
-        <Skeleton width={96} height={14} style={styles.sub} />
-        <Skeleton width={210} height={40} radius={radii.headerButton} style={styles.skelFigure} />
-        <View style={styles.changeRow}>
-          <Skeleton width={72} height={24} radius={radii.full} />
-          <Skeleton width={28} height={14} />
+        <Skeleton width={88} height={12} />
+        <View style={styles.figureRow}>
+          <View style={styles.figureCol}>
+            <Skeleton width={170} height={32} radius={radii.headerButton} />
+            <View style={styles.changeRow}>
+              <Skeleton width={72} height={22} radius={radii.full} />
+              <Skeleton width={26} height={12} />
+            </View>
+          </View>
         </View>
       </View>
-      <View style={[styles.divider, { backgroundColor: colors.border }]} />
-      <View style={styles.split}>
+      <View style={[styles.split, { borderTopColor: colors.border }]}>
         <View style={styles.half}>
-          <Skeleton width={96} height={22} />
-          <Skeleton width={110} height={24} />
+          <Skeleton width={80} height={18} />
+          <Skeleton width={110} height={20} />
+          <Skeleton width={56} height={12} />
         </View>
-        <View style={[styles.splitRule, { backgroundColor: colors.border }]} />
+        <View style={[styles.rule, { backgroundColor: colors.border }]} />
         <View style={styles.half}>
-          <Skeleton width={80} height={22} />
-          <Skeleton width={90} height={24} />
+          <Skeleton width={64} height={18} />
+          <Skeleton width={100} height={20} />
+          <Skeleton width={72} height={12} />
         </View>
       </View>
     </HeroCard>
@@ -190,35 +222,31 @@ function HeroSkeleton() {
 }
 
 const styles = StyleSheet.create({
-  top: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 14 },
-  chart: { position: 'absolute', right: 0, bottom: 0, width: '64%', height: 104 },
-  chartFill: { flex: 1 },
-  // Above the chart: positioned siblings paint over in-flow ones on web
-  rows: { zIndex: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: layout.touchTarget },
-  skelRow: { paddingVertical: 6 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
-  eye: { marginLeft: 2 },
-  portfolioHit: { minHeight: layout.touchTarget, justifyContent: 'center' },
+  body: { padding: layout.heroPadding },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36, gap: 8 },
+  skelTop: { paddingBottom: 4 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 4 },
+  eye: { marginVertical: -8 },
+  portfolioHit: { minHeight: layout.touchTarget, justifyContent: 'center', marginVertical: -4 },
   portfolio: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 34,
+    height: 32,
     paddingLeft: 10,
     paddingRight: 6,
     borderRadius: radii.headerButton,
     borderWidth: layout.hairline,
   },
-  sub: { marginTop: -4 },
-  figure: { marginTop: 2 },
-  skelFigure: { marginTop: 8 },
-  changeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, minHeight: 26 },
-  divider: { height: layout.hairline, marginHorizontal: 18 },
-  split: { flexDirection: 'row', paddingHorizontal: 18, paddingVertical: 14 },
-  splitRule: { width: layout.hairline, marginHorizontal: 14 },
-  half: { flex: 1, gap: 6 },
-  halfHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minHeight: 22 },
-  halfLabel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dot: { width: 10, height: 10, borderRadius: radii.full },
+  figureRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, marginTop: 4 },
+  figureCol: { flexShrink: 1, minWidth: 0 },
+  changeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, minHeight: 24 },
+  // 150 x 64, running across the right of the card beside the figure
+  chart: { width: 150, height: 64 },
+  split: { flexDirection: 'row', borderTopWidth: layout.hairline },
+  half: { flex: 1, minWidth: 0, paddingHorizontal: layout.heroPadding, paddingVertical: layout.cardPadding, gap: 2 },
+  rule: { width: layout.hairline, marginVertical: layout.cardPadding },
+  halfLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sub: { minHeight: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 6, height: 6, borderRadius: radii.full },
 });

@@ -1,5 +1,5 @@
 import { Redirect, Tabs } from "expo-router";
-import { Home, CreditCard, ChartPie, ChartNoAxesCombined } from "lucide-react-native";
+import { Home, CreditCard, TrendingUp, Wallet } from "lucide-react-native";
 import React from "react";
 import { StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -66,14 +66,14 @@ export default function TabLayout() {
         name="assets"
         options={{
           title: "Assets",
-          tabBarIcon: ({ color }) => <ChartPie size={24} color={color} strokeWidth={1.75} />,
+          tabBarIcon: ({ color }) => <Wallet size={24} color={color} strokeWidth={1.75} />,
         }}
       />
       <Tabs.Screen
         name="markets"
         options={{
           title: "Market",
-          tabBarIcon: ({ color }) => <ChartNoAxesCombined size={24} color={color} strokeWidth={1.75} />,
+          tabBarIcon: ({ color }) => <TrendingUp size={24} color={color} strokeWidth={1.75} />,
         }}
       />
     </Tabs>

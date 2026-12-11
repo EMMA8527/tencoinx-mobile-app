@@ -9,7 +9,7 @@ export interface CardProps extends Omit<ViewProps, 'style'> {
   style?: StyleProp<ViewStyle>;
 }
 
-/** Surface fill, 1 pt hairline, radius 16. Cards are separated by fill and border, never by shadow. */
+/** Surface fill, 1 pt hairline, radius 12. Cards are separated by fill and border, never by shadow. */
 export function Card({ tone = 'surface', style, ...rest }: CardProps) {
   const { colors } = useTheme();
   return (

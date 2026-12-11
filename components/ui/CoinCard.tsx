@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
+import { ChevronRight, Triangle } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { layout, radii } from '@/constants/layout';
 import { ChangePill } from './ChangePill';
@@ -23,8 +24,8 @@ export interface MarketCoinCardProps extends CoinCardBase {
   variant: 'market';
   /** Formatted price with its currency symbol. */
   price: string;
-  /** Recent price samples, oldest first, for the card sparkline. Empty draws a flat placeholder line. */
-  series: readonly number[];
+  /** Real price samples, oldest first. Fewer than two draws no chart: a sketch would be an invented line. */
+  series?: readonly number[];
 }
 
 export interface WalletCoinCardProps extends CoinCardBase {
@@ -37,19 +38,27 @@ export interface WalletCoinCardProps extends CoinCardBase {
   hidden?: boolean;
 }
 
-export type CoinCardProps = MarketCoinCardProps | WalletCoinCardProps;
+export interface MoverCoinCardProps extends CoinCardBase {
+  variant: 'mover';
+  /** Draws a series only when a real one exists; with none the card simply has no chart. */
+  series?: readonly number[];
+}
+
+export type CoinCardProps = MarketCoinCardProps | WalletCoinCardProps | MoverCoinCardProps;
 
 const MASK = '••••';
 
 /**
  * One of three equal cards sharing a row (give it `flex: 1` through its parent row; it fills whatever
- * width it is given). A 28 pt logo, `bodyStrong` name, a `figure` price, then the
- * change on its own line.
+ * width it is given). A 24 pt logo, `bodyStrong` name, then the variant's figure:
+ * the price (market), the holding (wallet) or the change itself (mover, in `success` or `danger`).
  */
 export function CoinCard(props: CoinCardProps) {
   const { colors } = useTheme();
   const { logoUri, name, ticker, change, onPress, accessibilityLabel, testID } = props;
-  const isMarket = props.variant === 'market';
+  // The market card leads with the name; the wallet and mover cards lead with the ticker
+  const title = props.variant === 'market' ? name : ticker;
+  const subtitle = props.variant === 'market' ? ticker : name;
 
   return (
     <PressableScale
@@ -63,13 +72,19 @@ export function CoinCard(props: CoinCardProps) {
         <Image source={{ uri: logoUri }} style={styles.logo} contentFit="contain" />
         <View style={styles.names}>
           <Text variant="bodyStrong" numberOfLines={1} style={styles.name}>
-            {isMarket ? name : ticker}
+            {title}
           </Text>
           <Text variant="caption" color="textSecondary" numberOfLines={1}>
-            {isMarket ? ticker : name}
+            {subtitle}
           </Text>
         </View>
       </View>
+      {/* Over the card corner, not in the names column, so "Ethereum" keeps its full width */}
+      {props.variant === 'wallet' ? (
+        <View style={styles.chevron} importantForAccessibility="no">
+          <ChevronRight size={16} color={colors.textSecondary} strokeWidth={1.75} />
+        </View>
+      ) : null}
 
       {props.variant === 'market' ? (
         <>
@@ -77,24 +92,69 @@ export function CoinCard(props: CoinCardProps) {
             {props.price}
           </Text>
           <ChangePill value={change} />
-          <Sparkline
-            data={props.series}
-            color={change !== null && change < 0 ? 'danger' : 'success'}
-            style={styles.spark}
-          />
+          {props.series && props.series.length >= 2 ? (
+            <Sparkline
+              data={props.series}
+              color={change !== null && change < 0 ? 'danger' : 'success'}
+              style={styles.spark}
+            />
+          ) : null}
         </>
-      ) : (
+      ) : props.variant === 'wallet' ? (
         <>
           <Text variant="figure" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             {props.hidden ? MASK : props.holding}
           </Text>
-          <Text variant="caption" color="textSecondary" tabular numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+          <Text
+            variant="caption"
+            color="textSecondary"
+            tabular
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+          >
             {props.hidden ? MASK : props.fiatValue}
           </Text>
           <ChangePill value={change} />
         </>
+      ) : (
+        <>
+          <MoverChange change={change} />
+          {props.series && props.series.length >= 2 ? (
+            <Sparkline
+              data={props.series}
+              color={change !== null && change < 0 ? 'danger' : 'success'}
+              style={styles.spark}
+            />
+          ) : null}
+        </>
       )}
     </PressableScale>
+  );
+}
+
+/** The 24h move as the card's figure: a triangle and the percentage, in the move's colour (never colour alone). */
+function MoverChange({ change }: { change: number | null }) {
+  const { colors } = useTheme();
+  if (change === null || !Number.isFinite(change)) {
+    return (
+      <Text variant="figure" color="textSecondary">
+        –
+      </Text>
+    );
+  }
+  const up = change >= 0;
+  const tone = up ? colors.success : colors.danger;
+  return (
+    <View style={styles.moverRow}>
+      {/* Rotate a wrapper, not the icon: a transform on the svg itself does not apply on web */}
+      <View style={up ? undefined : styles.flipped}>
+        <Triangle size={11} color={tone} fill={tone} strokeWidth={1.5} />
+      </View>
+      <Text variant="figure" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: tone }}>
+        {`${Math.abs(change).toFixed(2)}%`}
+      </Text>
+    </View>
   );
 }
 
@@ -103,14 +163,16 @@ const styles = StyleSheet.create({
   content: {
     borderRadius: radii.card,
     borderWidth: layout.hairline,
-    paddingHorizontal: 6,
-    paddingVertical: 12,
+    padding: layout.cardPadding,
     gap: 6,
   },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 4 },
-  logo: { width: 28, height: 28, borderRadius: radii.full },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  logo: { width: layout.coinLogo, height: layout.coinLogo, borderRadius: radii.full },
   names: { flex: 1, minWidth: 0 },
-  // Three cards share 343 pt at 375, leaving 66 pt for "Ethereum"; a hair of tracking keeps it whole
+  // Three cards share 361 pt at 393, leaving about 60 pt for "Ethereum"; a hair of tracking keeps it whole
   name: { letterSpacing: -0.3 },
   spark: { height: 22, marginTop: 2 },
+  chevron: { position: 'absolute', top: layout.cardPadding + 2, right: 6 },
+  moverRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  flipped: { transform: [{ rotate: '180deg' }] },
 });

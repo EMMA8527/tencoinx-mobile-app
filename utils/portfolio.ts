@@ -41,25 +41,6 @@ export function readTickerChanges(raw: {
   };
 }
 
-/** Price `percent` ago, given the price now and the change since. Null when the change is missing or impossible (<= -100%). */
-const priceBefore = (price: number, percent: number | null): number | null =>
-  percent === null || percent <= -100 ? null : price / (1 + percent / 100);
-
-/**
- * A coarse price trend from the three change windows the ticker reports: [7d ago, 24h ago, 1h ago, now].
- * Points are evenly spaced, so this is a sketch of direction, not a time-accurate chart. Empty when fewer
- * than two points are known.
- */
-export function trendSeries(ticker: TickerChanges): number[] {
-  const points = [
-    priceBefore(ticker.price, ticker.change7d),
-    priceBefore(ticker.price, ticker.change24h),
-    priceBefore(ticker.price, ticker.change1h),
-    ticker.price,
-  ].filter((p): p is number => p !== null);
-  return points.length >= 2 ? points : [];
-}
-
 /**
  * 24h percent change of the whole portfolio, from the crypto holdings only.
  * Fiat is treated as flat in USD because the API reports no fiat history, and flows during the
@@ -111,4 +92,22 @@ export function formatCoinPrice(price: number): string {
 export function formatHolding(balance: string | number): string {
   const n = Number(balance);
   return Number.isFinite(n) ? usFormat(n, 2, 8) : '0.00';
+}
+
+/**
+ * A fiat balance from its decimal string, grouped and fixed to two decimals ("71000.5" gives "₦71,000.50").
+ * Works on the string, not a float: the digits the API sent are the digits shown, and a third decimal rounds half up.
+ * Returns null when the string is not a plain decimal number.
+ */
+export function formatFiatAmount(amount: string, symbol: string): string | null {
+  const match = /^(-?)(\d+)(?:\.(\d*))?$/.exec(amount.trim());
+  if (!match) return null;
+  const [, sign, whole, fraction = ''] = match;
+  // Cents as an integer: whole digits, then the first two decimals, rounded half up on the third
+  let cents = BigInt(whole + fraction.padEnd(2, '0').slice(0, 2));
+  if (fraction.length > 2 && fraction.charCodeAt(2) >= 53) cents += BigInt(1);
+  const digits = cents.toString().padStart(3, '0');
+  const grouped = digits.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const isZero = cents === BigInt(0);
+  return `${sign && !isZero ? '-' : ''}${symbol}${grouped}.${digits.slice(-2)}`;
 }

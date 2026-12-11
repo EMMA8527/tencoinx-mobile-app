@@ -9,7 +9,7 @@ export interface HeroCardProps extends Omit<ViewProps, 'style'> {
 }
 
 /**
- * The one hero per screen: gold hairline, radius 20 and, in dark mode, a faint gold glow anchored
+ * The one hero per screen: gold hairline, radius 16 and, in dark mode, a faint gold glow anchored
  * bottom-right behind the chart. Light mode swaps the glow for the app's only shadow.
  */
 const styles = StyleSheet.create({

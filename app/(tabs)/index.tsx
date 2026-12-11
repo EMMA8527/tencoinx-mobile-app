@@ -2,36 +2,28 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshControl, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { showMessage } from "react-native-flash-message";
-import {
-  ArrowRightLeft,
-  Download,
-  Minus,
-  Plus,
-  Send,
-  Shield,
-  Wallet,
-  Wrench,
-} from "lucide-react-native";
+import { ArrowRightLeft, Download, Minus, Plus, Send, Shield, Wallet, Wrench } from "lucide-react-native";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useApi } from "@/contexts/ApiContext";
 import { useRemoteConfig } from "@/contexts/RemoteConfigContext";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { useOffline } from "@/hooks/useOffline";
+import { useToast } from "@/hooks/useToast";
 import { formatUserName } from "@/utils";
 import { CryptoLogo } from "@/utils/crypto";
 import {
   formatCoinPrice,
+  formatFiatAmount,
   formatHolding,
   formatUsdValue,
   holdingsChange24h,
   portfolioChange24h,
   readTickerChanges,
-  trendSeries,
   type Holding,
   type TickerChanges,
 } from "@/utils/portfolio";
+import { formatTablePrice } from "@/utils/market";
 import { layout } from "@/constants/layout";
 import { ActionTile } from "@/components/ui/ActionTile";
 import { Card } from "@/components/ui/Card";
@@ -43,6 +35,7 @@ import { Screen } from "@/components/ui/Screen";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Text } from "@/components/ui/Text";
+import { TransactionShortcuts, type TransactionShortcut } from "@/components/ui/TransactionShortcuts";
 import { HeroBalanceCard } from "@/components/home/HeroBalanceCard";
 import { HomeHeader, type KycState } from "@/components/home/HomeHeader";
 import { PromoCard } from "@/components/home/PromoCard";
@@ -73,7 +66,8 @@ export default function HomeScreen() {
   const router = useRouter();
   const { colors, balanceVisible, toggleBalanceVisible, toggleTheme } = useTheme();
   const { userProfile, isVerified, verification, isAuthenticated, isLoading: appLoading } = useAuth();
-  const { overview, overviewLoading, overviewError, refetchOverview, marketData, marketLoading, marketRefetch } = useApi();
+  const { overview, overviewLoading, overviewError, refetchOverview, marketData, marketLoading, marketRefetch } =
+    useApi();
   const { platformStatus } = useRemoteConfig();
   const { unreadCount } = useNotifications();
 
@@ -155,6 +149,11 @@ export default function HomeScreen() {
   );
 
   const totalUsd = overview?.total?.balanceInUsd == null ? null : Number(overview.total.balanceInUsd);
+  // The fiat wallet in its own currency (₦71,000.00), formatted from the balance string, with its dollar value beside it
+  const fiatDisplay = useMemo(
+    () => (overview?.wallet ? formatFiatAmount(overview.wallet.balance, overview.wallet.symbol) : null),
+    [overview?.wallet],
+  );
   const cryptoUsd = overview ? Number(overview.crypto?.balanceInUsd) || 0 : null;
   const fiatUsd = overview?.wallet?.balanceInUsd == null ? null : Number(overview.wallet.balanceInUsd);
 
@@ -169,21 +168,7 @@ export default function HomeScreen() {
 
   // ---- Actions ----------------------------------------------------------------------------------------------------
 
-  const toast = useCallback(
-    (message: string) => {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      showMessage({
-        message,
-        type: "info",
-        floating: true,
-        duration: 4000,
-        backgroundColor: colors.surfaceLight,
-        color: colors.text,
-        style: { borderRadius: 14 },
-      });
-    },
-    [colors.surfaceLight, colors.text],
-  );
+  const toast = useToast();
 
   const actions = useMemo(() => {
     const maintenance = platformStatus.maintenanceMode;
@@ -193,15 +178,45 @@ export default function HomeScreen() {
       return blocked;
     };
     const tiles: { key: ActionKey; icon: typeof Plus; label: string; path: string; blocked: string | null }[] = [
-      { key: "buy", icon: Plus, label: "Buy", path: "/crypto/buy", blocked: platformStatus.tradingEnabled ? null : "Buying is paused right now. Try again later." },
-      { key: "sell", icon: Minus, label: "Sell", path: "/crypto/sell", blocked: platformStatus.tradingEnabled ? null : "Selling is paused right now. Try again later." },
-      { key: "send", icon: Send, label: "Send", path: "/crypto/send", blocked: platformStatus.cryptoWithdrawalsEnabled ? null : "Crypto sends are paused right now. Try again later." },
-      { key: "receive", icon: Download, label: "Receive", path: "/crypto/receive", blocked: platformStatus.cryptoDepositsEnabled ? null : "Crypto deposits are paused right now. Try again later." },
-      // The convert screen is not built yet; the tile explains that instead of doing nothing
-      { key: "convert", icon: ArrowRightLeft, label: "Convert", path: "", blocked: "Convert is coming soon." },
+      {
+        key: "buy",
+        icon: Plus,
+        label: "Buy",
+        path: "/crypto/buy",
+        blocked: platformStatus.tradingEnabled ? null : "Buying is paused right now. Try again later.",
+      },
+      {
+        key: "sell",
+        icon: Minus,
+        label: "Sell",
+        path: "/crypto/sell",
+        blocked: platformStatus.tradingEnabled ? null : "Selling is paused right now. Try again later.",
+      },
+      {
+        key: "send",
+        icon: Send,
+        label: "Send",
+        path: "/crypto/send",
+        blocked: platformStatus.cryptoWithdrawalsEnabled ? null : "Crypto sends are paused right now. Try again later.",
+      },
+      {
+        key: "receive",
+        icon: Download,
+        label: "Receive",
+        path: "/crypto/receive",
+        blocked: platformStatus.cryptoDepositsEnabled ? null : "Crypto deposits are paused right now. Try again later.",
+      },
+      // Convert is needed for launch (D-014); until the flow exists the screen says it is coming soon
+      { key: "convert", icon: ArrowRightLeft, label: "Convert", path: "/crypto/convert", blocked: null },
     ];
     return tiles.map((tile) => ({ ...tile, reason: reason(tile.blocked) }));
   }, [offline, platformStatus]);
+
+  const openTransactions = useCallback(
+    (status: TransactionShortcut) =>
+      go(status === "all" ? "/transaction/transactions" : `/transaction/transactions?status=${status}`),
+    [go],
+  );
 
   // ---- Render -----------------------------------------------------------------------------------------------------
 
@@ -217,7 +232,12 @@ export default function HomeScreen() {
       testID="home-screen"
       bottomInset={BOTTOM_INSET}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} colors={[colors.primary]} />
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={refresh}
+          tintColor={colors.primary}
+          colors={[colors.primary]}
+        />
       }
       header={
         <HomeHeader
@@ -248,7 +268,9 @@ export default function HomeScreen() {
           <NoticeCard
             icon={Wrench}
             title="Maintenance mode"
-            body={platformStatus.maintenanceMessage || "TenCoinX is under maintenance. Some features may be unavailable."}
+            body={
+              platformStatus.maintenanceMessage || "TenCoinX is under maintenance. Some features may be unavailable."
+            }
           />
         ) : null}
 
@@ -256,6 +278,7 @@ export default function HomeScreen() {
           loading={overviewPending}
           totalUsd={totalUsd}
           cryptoUsd={cryptoUsd}
+          fiatDisplay={fiatDisplay}
           fiatUsd={fiatUsd}
           totalChange24h={totalChange24h}
           cryptoChange24h={cryptoChange24h}
@@ -280,14 +303,19 @@ export default function HomeScreen() {
 
         <NoticeCard
           icon={Shield}
-          title="Security Notice"
+          title="Security notice"
           body="Never share your PIN or OTP. TenCoinX will never ask for your password or private keys."
           onPress={() => go("/security-safety")}
         />
       </View>
 
       <View style={styles.section}>
-        <SectionHeader title="Market" live onViewAll={() => go("/(tabs)/markets")} viewAllLabel="View all market prices" />
+        <SectionHeader
+          title="Market"
+          live
+          onViewAll={() => go("/(tabs)/markets")}
+          viewAllLabel="View all market prices"
+        />
         {marketLoading && marketCoins.length === 0 ? (
           <CardRow>
             {CARD_SLOTS.map((i) => (
@@ -312,11 +340,14 @@ export default function HomeScreen() {
                   logoUri={coin.logo || CryptoLogo(symbol)}
                   name={coin.name ?? symbol}
                   ticker={symbol}
-                  price={changes ? formatCoinPrice(changes.price) : coin.formattedPrice || "—"}
+                  price={changes ? formatTablePrice(changes.price) : coin.formattedPrice || "—"}
                   change={changes?.change24h ?? null}
-                  series={changes ? trendSeries(changes) : []}
                   accessibilityLabel={`${coin.name ?? symbol}, ${changes ? formatCoinPrice(changes.price) : "price unavailable"}`}
-                  onPress={() => go(`/crypto/coin-detail?symbol=${encodeURIComponent(coin.symbol ?? symbol)}&coinId=${encodeURIComponent(symbol)}`)}
+                  onPress={() =>
+                    go(
+                      `/crypto/coin-detail?symbol=${encodeURIComponent(coin.symbol ?? symbol)}&coinId=${encodeURIComponent(symbol)}`,
+                    )
+                  }
                 />
               );
             })}
@@ -325,7 +356,7 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.section}>
-        <SectionHeader title="My Wallet" onViewAll={() => go("/(tabs)/assets")} viewAllLabel="View all wallets" />
+        <SectionHeader title="My wallet" onViewAll={() => go("/(tabs)/assets")} viewAllLabel="View all wallets" />
         {overviewPending ? (
           <CardRow>
             {CARD_SLOTS.map((i) => (
@@ -373,6 +404,16 @@ export default function HomeScreen() {
 
       <View style={styles.promo}>
         <PromoCard onPress={() => go("/(tabs)/markets")} />
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeader
+          title="Transactions"
+          onViewAll={() => openTransactions("all")}
+          viewAllLabel="View all transactions"
+        />
+        {/* No counts: the backend has no per-status totals yet, and a badge must never guess */}
+        <TransactionShortcuts onSelect={openTransactions} />
       </View>
 
       <VerificationReminderModal

@@ -26,5 +26,6 @@
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
     "types/general.ts"
-  ]
+  ],
+  "exclude": ["**/*.test.ts"]
 }

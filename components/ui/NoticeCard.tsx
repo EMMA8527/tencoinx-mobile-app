@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ChevronRight, type LucideIcon } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
-import { radii } from '@/constants/layout';
+import { layout, radii } from '@/constants/layout';
 import { PressableScale } from './PressableScale';
 import { Text } from './Text';
 
@@ -22,7 +22,7 @@ export function NoticeCard({ icon: Icon, title, body, onPress, testID }: NoticeC
   const content = (
     <>
       <View style={[styles.well, { backgroundColor: colors.surfaceLight }]}>
-        <Icon size={22} color={colors.tint} strokeWidth={1.75} />
+        <Icon size={18} color={colors.tint} strokeWidth={1.75} />
       </View>
       <View style={styles.copy}>
         <Text variant="headline">{title}</Text>
@@ -30,7 +30,7 @@ export function NoticeCard({ icon: Icon, title, body, onPress, testID }: NoticeC
           {body}
         </Text>
       </View>
-      {onPress ? <ChevronRight size={20} color={colors.textSecondary} strokeWidth={1.75} /> : null}
+      {onPress ? <ChevronRight size={18} color={colors.textSecondary} strokeWidth={1.75} /> : null}
     </>
   );
 
@@ -61,10 +61,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 14,
+    padding: layout.cardPadding,
     borderRadius: radii.card,
-    borderWidth: 1,
+    borderWidth: layout.hairline,
   },
-  well: { width: 44, height: 44, borderRadius: radii.full, alignItems: 'center', justifyContent: 'center' },
+  well: { width: 36, height: 36, borderRadius: radii.full, alignItems: 'center', justifyContent: 'center' },
   copy: { flex: 1, gap: 2 },
 });

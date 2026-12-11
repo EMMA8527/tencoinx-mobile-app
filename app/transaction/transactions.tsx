@@ -26,6 +26,7 @@ import {
   DatePeriod,
   DEFAULT_TRANSACTION_ANALYTICS,
   PayTransactionResponseItem,
+  STATUS_FILTERS,
   TransactionAnalytics,
   TradeTransactionResponseItem,
   TxCategory,
@@ -45,14 +46,21 @@ export default function TransactionsScreen() {
   const { colors, currency, formatLocal } = useTheme();
   const { getToken } = useAuth();
   const router = useRouter();
-  const params = useLocalSearchParams<{ category?: string }>();
+  const params = useLocalSearchParams<{ category?: string; status?: string }>();
 
   const initialCategory: TxCategory = ['fiat', 'trade'].includes(params.category as any)
     ? (params.category as TxCategory)
     : 'crypto';
   const [category, setCategory] = useState<TxCategory>(initialCategory);
-  const [statusFilter, setStatusFilter] = useState<TxStatusFilter>('all');
-  const [datePeriod, setDatePeriod] = useState<DatePeriod>('month');
+  // Home's status shortcuts link here with ?status=pending|processing|completed|failed
+  const [statusFilter, setStatusFilter] = useState<TxStatusFilter>(() =>
+    STATUS_FILTERS.some(({ key }) => key === params.status) ? (params.status as TxStatusFilter) : 'all',
+  );
+  // A status shortcut asks "what is still pending?", so it looks back as far as the screen allows: a pending item from
+  // last month must not be hidden by the default one-month window. 'year' is the widest period the API accepts.
+  const [datePeriod, setDatePeriod] = useState<DatePeriod>(() =>
+    STATUS_FILTERS.some(({ key }) => key === params.status && key !== 'all') ? 'year' : 'month',
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
