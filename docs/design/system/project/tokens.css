@@ -1,0 +1,104 @@
+/* TENCOINX design system — generated from tokens.json */
+:root, [data-theme="dark"] {
+  --primary: #f5a623;
+  --primaryLight: #ffc247;
+  --primaryBorder: rgba(245,166,35,0.38);
+  --primarySoft: rgba(245,166,35,0.12);
+  --onPrimary: #140d00;
+  --background: #000000;
+  --surface: #0b0c0e;
+  --surfaceLight: #141518;
+  --border: #232428;
+  --borderStrong: #616268;
+  --text: #ffffff;
+  --textSecondary: #a3a4a8;
+  --textMuted: #7c7d82;
+  --success: #16c784;
+  --successSoft: rgba(22,199,132,0.14);
+  --danger: #f6465d;
+  --dangerSoft: rgba(246,70,93,0.14);
+  --warning: #ffb100;
+  --info: #4a90d9;
+  --overlay: rgba(0,0,0,0.72);
+  --inputBg: #0b0c0e;
+  --tint: #f5a623;
+  --tabIconDefault: #8e8f94;
+  --tabIconSelected: var(--tint);
+  --headerBg: var(--background);
+  --shadow-hero: none;
+  --shadow-pay: 0 6px 20px rgba(245,166,35,0.35);
+}
+[data-theme="light"] {
+  --primary: #f5a623;
+  --primaryLight: #9a6400;
+  --primaryBorder: rgba(176,116,0,0.45);
+  --primarySoft: rgba(245,166,35,0.14);
+  --onPrimary: #140d00;
+  --background: #f4f4f5;
+  --surface: #ffffff;
+  --surfaceLight: #f0f0f2;
+  --border: #e4e4e7;
+  --borderStrong: #8a8b91;
+  --text: #0b0b0c;
+  --textSecondary: #55565b;
+  --textMuted: #6e6f75;
+  --success: #077a42;
+  --successSoft: rgba(7,122,66,0.10);
+  --danger: #d1242f;
+  --dangerSoft: rgba(209,36,47,0.08);
+  --warning: #9a6400;
+  --info: #2979d9;
+  --overlay: rgba(0,0,0,0.40);
+  --inputBg: #ffffff;
+  --tint: #9a6400;
+  --tabIconDefault: #6e6f75;
+  --tabIconSelected: var(--tint);
+  --headerBg: var(--background);
+  --shadow-hero: 0 8px 24px rgba(0,0,0,0.06);
+  --shadow-pay: 0 6px 16px rgba(176,116,0,0.25);
+}
+:root {
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 20px;
+  --space-xxl: 24px;
+  --space-xxxl: 32px;
+  --gap-row: 8px;
+  --gap-stack: 10px;
+  --gap-section: 20px;
+  --pad-card: 12px;
+  --pad-hero: 16px;
+  --pad-screen: 16px;
+  --touch-target: 44px;
+  --radius-hero: 16px;
+  --radius-card: 12px;
+  --radius-tile: 12px;
+  --radius-control: 10px;
+  --radius-sheet: 24px;
+  --radius-full: 999px;
+  --size-header-button: 36px;
+  --size-avatar: 36px;
+  --size-icon-ring: 32px;
+  --size-tile: 64px;
+  --size-control: 48px;
+  --size-pay: 60px;
+  --size-coin-logo: 24px;
+  --size-coin-logo-row: 32px;
+  --size-row-table: 52px;
+  --size-row-list: 56px;
+  --size-chip: 32px;
+  --size-sparkline-row: 28px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, "Helvetica Neue", system-ui, sans-serif;
+}
+.display { font-family: var(--font-sans); font-size: 26px; line-height: 32px; font-weight: 700; letter-spacing: -0.4px; }
+.figure { font-family: var(--font-sans); font-size: 15px; line-height: 20px; font-weight: 600; }
+.title { font-family: var(--font-sans); font-size: 18px; line-height: 24px; font-weight: 700; }
+.section { font-family: var(--font-sans); font-size: 16px; line-height: 22px; font-weight: 600; }
+.headline { font-family: var(--font-sans); font-size: 14px; line-height: 18px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 13px; line-height: 18px; font-weight: 400; }
+.bodyStrong { font-family: var(--font-sans); font-size: 13px; line-height: 18px; font-weight: 600; }
+.caption { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 400; }
+.captionStrong { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 600; }
+.tab { font-family: var(--font-sans); font-size: 10px; line-height: 12px; font-weight: 600; letter-spacing: 0.4px; }

@@ -1,0 +1,1326 @@
+import os,sys,json,re
+P=sys.argv[1]  # .../project
+# Measured by render.py --write-heights; the artifact uses it as the card height.
+H=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'heights.json'))) if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)),'heights.json')) else {}
+I={
+'plus':'<path d="M5 12h14"/><path d="M12 5v14"/>','minus':'<path d="M5 12h14"/>',
+'send':'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+'download':'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+'convert':'<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
+'shield':'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+'chev':'<path d="m9 18 6-6-6-6"/>','chevdown':'<path d="m6 9 6 6 6-6"/>',
+'eye':'<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
+'sun':'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+'bell':'<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
+'check':'<path d="M20 6 9 17l-5-5"/>',
+'pie':'<path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z"/><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/>',
+'qr':'<rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3M21 21v.01M12 7v3a2 2 0 0 1-2 2H7M3 12h.01M12 3h.01M12 16v.01M16 12h1M21 12v.01M12 21v-1"/>',
+'home':'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+'card':'<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>',
+'wallet':'<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+'market':'<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+'out':'<path d="M7 7h10v10"/><path d="M7 17 17 7"/>','in':'<path d="M17 7 7 17"/><path d="M17 17H7V7"/>',
+'del':'<path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6m0-6-6 6"/>',
+'finger':'<path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4M14 13.12c0 2.38 0 6.38-1 8.88M17.29 21.02c.12-.6.43-2.3.5-3.02M2 12a10 10 0 0 1 18-6M2 16h.01M21.8 16c.2-2 .131-5.354 0-6M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2M8.65 22c.21-.66.45-1.32.57-2M9 6.8a6 6 0 0 1 9 5.2v2"/>',
+'wifioff':'<path d="M12 20h.01M8.5 16.429a5 5 0 0 1 7 0M5 12.859a10 10 0 0 1 5.17-2.69M19 12.859a10 10 0 0 0-2.007-1.523M2 8.82a15 15 0 0 1 4.177-2.643M22 8.82a15 15 0 0 0-11.288-3.764M2 2l20 20"/>',
+'alert':'<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>',
+'ok':'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+'star':'<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
+'search':'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+'filter':'<path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/>',
+'back':'<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+'copy':'<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+'link':'<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+'share':'<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" x2="12" y1="2" y2="15"/>',
+'up':'<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
+'dn':'<polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/>',
+'spark':'<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
+'clock':'<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+'pencil':'<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+'trash':'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+'history':'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+'users':'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+'shieldcheck':'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+'coins':'<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>',
+'hourglass':'<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
+'refresh':'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+'circlecheck':'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+'circlex':'<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+'list':'<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>',
+'chat':'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+'sms':'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+'more':'<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+'eyeoff':'<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
+'userplus':'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>',
+'candle':'<path d="M9 5v4"/><rect width="4" height="6" x="7" y="9" rx="1"/><path d="M9 15v2"/><path d="M17 3v2"/><rect width="4" height="8" x="15" y="5" rx="1"/><path d="M17 13v3"/><path d="M3 3v16a2 2 0 0 0 2 2h16"/>',
+'gift':'<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+'lock':'<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+'mail':'<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+'phone':'<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+'userround':'<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+'grid':'<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+'bookmarkplus':'<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/><line x1="12" x2="12" y1="7" y2="13"/><line x1="15" x2="9" y1="10" y2="10"/>',
+'x':'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+'chevup':'<path d="m18 15-6-6-6 6"/>',
+'inbox':'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+}
+def ic(n,size='',label=None):
+    cls='tcx-icon'+(f' tcx-icon--{size}' if size else '')
+    return f'<svg class="{cls}" viewBox="0 0 24 24" aria-hidden="true">{I[n]}</svg>'
+def spark_path(vals,w,h,pad=4):
+    lo,hi=min(vals),max(vals); n=len(vals)
+    pts=[(pad+(w-2*pad)*i/(n-1), pad+(h-2*pad)*(1-(v-lo)/(hi-lo or 1))) for i,v in enumerate(vals)]
+    return pts,' '.join(('M' if i==0 else 'L')+f'{x:.1f} {y:.1f}' for i,(x,y) in enumerate(pts))
+HERO=[12,13,12.5,14,13.2,15,14.6,16.5,15.8,17.2,18.5,18,20]
+def hero_spark(uid='h'):
+    pts,d=spark_path(HERO,150,64,5); lx,ly=pts[-1]
+    return (f'<svg class="tcx-hero__spark" viewBox="0 0 150 64" aria-hidden="true"><defs><linearGradient id="g{uid}" x1="0" y1="0" x2="0" y2="1">'
+            f'<stop offset="0" style="stop-color:var(--primary);stop-opacity:.35"/><stop offset="1" style="stop-color:var(--primary);stop-opacity:0"/></linearGradient></defs>'
+            f'<path d="{d} L{lx:.1f} 64 L5 64 Z" fill="url(#g{uid})"/><path d="{d}" fill="none" style="stroke:var(--primary)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>'
+            f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="3" style="fill:var(--primary)"/><circle cx="{lx:.1f}" cy="{ly:.1f}" r="7" style="fill:var(--primary)" opacity=".2"/></svg>')
+def mini_spark(vals,up=True):
+    _,d=spark_path(vals,124,28,2); c='var(--success)' if up else 'var(--danger)'
+    return f'<svg class="tcx-coin__spark" viewBox="0 0 124 28" preserveAspectRatio="none" aria-hidden="true"><path d="{d}" fill="none" style="stroke:{c}" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>'
+_pn=[0]
+def uniq(h):
+    """Every themed copy of a fragment needs its own ids: url(#id) resolves to the first match in the page,
+    and a gradient's stop-colour var() would otherwise be read in the first copy's theme."""
+    _pn[0]+=1; sfx=f'-p{_pn[0]}'
+    for i in set(re.findall(r'\bid="([^"]+)"',h)):
+        for attr in ('id','for','aria-describedby'): h=h.replace(f'{attr}="{i}"',f'{attr}="{i}{sfx}"')
+        h=h.replace(f'url(#{i})',f'url(#{i}{sfx})')
+    return h
+SIDE={'Coin table','Create account form','Referral code card'}  # tall previews: dark and light side by side
+def doc(group,height,title,body,wide=False,extra='',themed=True):
+    """themed=True shows the fragment twice, in a data-theme=dark and a data-theme=light container, so the card
+    shows both themes whatever theme the host is in. Screens build their own panels (themed=False)."""
+    height=H.get(title,height)
+    if themed:
+        cls=' tcx-themes--side' if title in SIDE else ''
+        st=f'tcx-stage{" tcx-stage--wide" if wide else ""}'
+        body=''.join(f'<section class="tcx-themed" data-theme="{t}"><div class="caption tcx-secondary tcx-themelabel">{t.title()}</div><div class="{st}">{uniq(body)}</div></section>' for t in ('dark','light'))
+        body=f'<div class="tcx-themes{cls}">{body}</div>'
+        stage=''
+    else: stage='<div class="tcx-stage tcx-stage--wide">'
+    inner=body if themed else f'{stage}{body}</div>'
+    return f'''<!-- @dsCard group="{group}" height={height} -->
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>{title}</title>{extra}</head>
+<body>
+{inner}
+</body>
+</html>
+'''
+C={}  # name -> (preview, readme)
+up=lambda t:f'<span class="tcx-change tcx-change--up captionStrong" aria-label="up {t}">▲ {t}</span>'
+down=lambda t:f'<span class="tcx-change tcx-change--down captionStrong" aria-label="down {t}">▼ {t}</span>'
+
+BADGE=('<svg class="tcx-verifiedicon" viewBox="0 0 24 24" role="img" aria-label="Verified"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" '
+       'style="fill:var(--tint);stroke:var(--tint)" stroke-width="1.5" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" fill="none" style="stroke:var(--onPrimary)" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+def header(state='verified',name='Emma Paul',user='emmapaul',copied=False):
+    mark={'verified':BADGE,
+          'review':'<span class="tcx-verified tcx-verified--review caption">Under review</span>',
+          'unverified':f'<button class="tcx-verified tcx-verified--unverified caption tcx-press tcx-hit">Verify identity{ic("chev","12")}</button>'}[state]
+    if user is None: line3=''
+    elif copied: line3=f'<button class="tcx-header__user tcx-hit tcx-press" aria-label="Username copied"><span class="caption tcx-secondary">@{user}</span><span class="tcx-gold" style="display:grid">{ic("check","12")}</span></button>'
+    else: line3=f'<button class="tcx-header__user tcx-hit tcx-press" aria-label="Copy username @{user}"><span class="caption tcx-secondary">@{user}</span><span class="tcx-secondary" style="display:grid">{ic("copy","12")}</span></button>'
+    return f'''<header class="tcx-header">
+  <div class="tcx-avatar headline" aria-hidden="true">{name[0]}</div>
+  <div class="tcx-header__who"><div class="caption tcx-secondary">Welcome back,</div><div class="tcx-header__name"><span class="headline tcx-ellipsis">{name}</span>{mark}</div>{line3}</div>
+  <button class="tcx-iconbtn tcx-press" aria-label="Switch to light theme">{ic("sun")}</button>
+  <button class="tcx-iconbtn tcx-press" aria-label="Notifications, 3 unread">{ic("bell")}<span class="tcx-badge" aria-hidden="true">3</span></button>
+</header>'''
+C['Header']=(doc('Navigation',230,'Header',header()+'\n'+header('review',copied=True)+'\n'+header('unverified')+'\n'+header(user=None)+'\n'+header(name='Oluwaseun Adebayo-Williams',user='oluwaseun_adebayo')),
+'''# Header
+
+The home screen's top row: who is signed in, whether they are verified, and two utility buttons. Matches the reference (D-013).
+
+**Provide:** the user's **full name**, their username (or none yet), the KYC state (`verified`, `review` or `unverified`), the unread notification count, and handlers for the theme toggle, notifications, copy and the KYC route.
+
+**Anatomy**
+- Avatar, then three lines, then two icon buttons.
+  1. "Welcome back," in `caption` and `textSecondary`.
+  2. The **full name** ("Emma Paul") in `headline`, directly followed by the verified mark: a 16pt BadgeCheck icon, filled with `tint`, the check inside it in `onPrimary`. It is an icon only, with no "Verified" text. It is a `role="img"` named "Verified". The name truncates with an ellipsis before it pushes the mark off the row; the mark never shrinks.
+  3. `@emmapaul` in `caption` and `textSecondary`, followed by a 12pt copy icon. **The whole line is one pressable** (`accessibilityRole="button"`, label "Copy username @emmapaul") with `hitSlop` to 44 pt, so the tap target is the line, not the icon.
+- Never show a first name on its own, and never first and last name as two fields or two styles. The API returns one full name.
+- The avatar is 36 (`size-avatar`), `surfaceLight` with a `primaryBorder` ring and the first letter of the full name in `primaryLight`.
+- **Right side: only the theme toggle and the bell.** The hide-balances eye is not in the header; it lives on the HeroCard beside "Total balance". Each button is drawn at 36 (`size-header-button`) with `radius-control`, and hit at 44 (`touch-target`) with `hitSlop`. Labels say what they do: "Switch to light theme", "Notifications, 3 unread". The badge is a `primary` circle with `onPrimary` digits (10 pt); above 99 it shows "99+".
+- Don't add a third icon button; move extra actions into Profile.
+
+**States**
+- **Verified:** the filled gold check after the name. Contrast: the check is `onPrimary` on `tint`, 9.5:1 in dark mode and 4.0:1 in light (a mark needs 3:1).
+- **Under review:** the check is replaced by an "Under review" pill: `warning` text on a `primarySoft` wash over `surface`, a `primaryBorder` edge, 18 tall.
+- **Unverified:** the check is replaced by a "Verify identity" pill with a chevron that opens KYC. Same shape, `text` label, a `borderStrong` edge.
+- **No username yet** (a new account before the server has generated one): line 3 is hidden and the header shows two lines. Never show "@" alone or a placeholder.
+- **Copied:** the copy icon becomes a tick in `primaryLight`, the label changes to "Username copied" and is announced as a status, and a light haptic fires. After 2 s it reverts. With reduce motion the swap is instant. The clipboard holds "@emmapaul" (the "@" included).
+- **Long names:** the name ellipsises on one line; the mark and the buttons stay.
+
+**Don't:** show "Welcome back, Emma" with the first name only, put a "Verified" word next to the check, or add a hide-balances button here.
+''')
+
+def hero(hidden=False):
+    fig='••••••' if hidden else '$20,955.09'
+    a='••••' if hidden else '$20,908.65'; b='••••' if hidden else '₦46,440.00'; b2='••••' if hidden else '≈ $46.44'
+    spark=hero_spark() if not hidden else '<svg class="tcx-hero__spark" viewBox="0 0 150 64" aria-hidden="true"><path d="M5 40 L145 40" style="stroke:var(--primary)" stroke-width="2" opacity=".5"/></svg>'
+    return f'''<section class="tcx-hero" aria-label="Total balance">
+  <div class="tcx-hero__glow"></div>
+  <div class="tcx-hero__body">
+    <div class="tcx-hero__top"><div class="tcx-hero__title"><span class="headline">Total balance</span><button class="tcx-iconbtn tcx-press" style="width:28px;height:28px;background:transparent;border:0" aria-label="{'Show' if hidden else 'Hide'} balances">{ic("eye","16")}</button></div>
+      <button class="tcx-pill caption tcx-press">{ic("pie","16")}My portfolio{ic("chev","16")}</button></div>
+    <div class="caption tcx-secondary">USD equivalent</div>
+    <div class="tcx-hero__figure"><div><div class="display tcx-num">{fig}</div><div class="tcx-row" style="gap:6px;margin-top:4px">{up("5.23%")}<span class="caption tcx-secondary">24h</span></div></div>{spark}</div>
+  </div>
+  <div class="tcx-hero__split">
+    <div class="tcx-hero__half"><span class="bodyStrong"><i class="tcx-dot tcx-dot--crypto"></i>Crypto</span><span class="figure tcx-num tcx-gold">{a}</span><span class="tcx-hero__sub"><span class="captionStrong tcx-up">▲ 5.35%</span></span></div>
+    <div class="tcx-hero__rule"></div>
+    <div class="tcx-hero__half"><span class="bodyStrong"><i class="tcx-dot tcx-dot--fiat"></i>Fiat</span><span class="figure tcx-num tcx-gold">{b}</span><span class="tcx-hero__sub"><span class="caption tcx-secondary tcx-num">{b2}</span><span class="captionStrong tcx-up">▲ 0.12%</span></span></div>
+  </div>
+</section>'''
+C['HeroCard']=(doc('Money',470,'Hero card',hero()+'\n'+hero(True)),
+'''# HeroCard
+
+The one figure a screen is about, framed in the only gold-bordered card on that screen.
+
+**Provide:** the total in the display currency, the 24h change, a short balance history for the sparkline, the crypto and fiat split with their changes, the fiat balance in naira with its dollar equivalent, and the hidden-balance flag.
+
+- `surface` fill, a 1px `primaryBorder` hairline, `radius-hero` (16) and `pad-hero` (16) inside. Dark mode adds a radial `primarySoft` glow behind the chart; light mode uses `shadow-hero` instead.
+- The figure is `display` (26) with tabular numerals. It never wraps: scale it down to fit.
+- The sparkline is a 2px `primary` line with a `primary` fade to transparent and an end dot. It draws once on load (600 ms) and is static when reduce motion is on.
+- **The split row** (D-013) divides the total into Crypto and Fiat. Crypto shows its dollar value; Fiat shows the naira balance with "≈" and its dollar equivalent beside the change. Amounts are `figure` in `primaryLight`; changes are `captionStrong` in `success` or `danger` with ▲ or ▼.
+- Hidden balances mask every figure as `••••••` and flatten the chart. The eye toggle says "Show balances" or "Hide balances".
+- With no history from the API, draw a flat line. Never draw invented data.
+- One per screen. On Send or Buy, the amount entry takes this role instead.
+''')
+
+tiles=[('plus','Buy'),('minus','Sell'),('send','Send'),('download','Receive'),('convert','Convert')]
+def tiles_html(disabled=None):
+    return '<nav class="tcx-tiles" aria-label="Quick actions">'+''.join(
+        f'<button class="tcx-tile tcx-press"{" aria-disabled=\"true\"" if n==disabled else ""}><span class="tcx-tile__ring">{ic(i)}</span><span class="bodyStrong">{n}</span></button>' for i,n in tiles)+'</nav>'
+C['ActionTile']=(doc('Actions',200,'Action tiles',tiles_html()+'\n<div class="caption tcx-secondary">Sell turned off for this account:</div>\n'+tiles_html('Sell')),
+'''# ActionTile
+
+One money action, shown as a gold icon ring over a label; five of them sit in one row under the hero card.
+
+**Provide:** the lucide icon, the label, the route, and an optional disabled reason.
+
+- Tile: `surface`, 1px `border`, `radius-tile`, 64 tall (`size-tile`). The five tiles share the row equally, with an 8 gap (`gap-row`).
+- Ring: 32 (`size-icon-ring`), a 1.5px `tint` stroke with an 18pt `tint` icon. Use `tint`, not `primary`: in light mode primary is 2.0:1 on white.
+- The label is `bodyStrong` in `text`, one word: Buy, Sell, Send, Receive, Convert.
+- Icons: Plus, Minus, Send, Download, ArrowLeftRight.
+- Pressed: scale 0.97 with a light haptic.
+- Disabled: 40% opacity. It stays tappable and shows a toast with the reason ("Selling crypto is not available yet"). Never hide a tile silently.
+''')
+
+def notice(): return f'<button class="tcx-notice tcx-press"><span class="tcx-notice__well">{ic("shield")}</span><span class="tcx-notice__text"><span class="headline" style="display:block">Security notice</span><span class="caption tcx-secondary">Never share your PIN or OTP. TenCoinX will never ask for your password or private keys.</span></span><span class="tcx-chev">{ic("chev")}</span></button>'
+C['NoticeCard']=(doc('Content',110,'Notice card',notice()),
+'''# NoticeCard
+
+A single message the user should read and can tap through: security advice, a KYC prompt, or a feature restriction.
+
+**Provide:** an icon, a title, one or two sentences of body text, and an optional route.
+
+- `surface`, 1px `border`, `radius-card`.
+- A 36 `surfaceLight` well holds the `tint` outline icon. Padding is `pad-card` (12). The title is `headline`; the body is `caption` in `textSecondary`.
+- A chevron appears only when the card navigates.
+- At most one per screen. Don't use it for errors: use ErrorBanner.
+''')
+
+def section(t,live=False,end=None):
+    end=end if end is not None else f'<a class="tcx-link bodyStrong" href="#">View all{ic("chev","16")}</a>'
+    return f'<div class="tcx-section"><div class="tcx-section__title"><h2 class="section" style="margin:0">{t}</h2>{"<span class=\"tcx-live\">LIVE</span>" if live else ""}</div>{end}</div>'
+C['SectionHeader']=(doc('Navigation',130,'Section header',section('Market',True)+'\n'+section('My wallet')),
+'''# SectionHeader
+
+The title over a row or list of content, with an optional LIVE badge and a View all link.
+
+**Provide:** the title, whether the data is real-time, and the View all route.
+
+- Title: `section` (16, 600) in `text`.
+- LIVE badge: a `success` fill with `background`-coloured text (9.5:1 in dark mode, 4.9:1 in light; white fails at 2.2:1), 10pt bold uppercase. Only for data that updates in real time. LIVE and NEW are the only uppercase labels besides the tab bar.
+- View all: `bodyStrong` in `primaryLight` with a chevron. Sentence case, not "View All" (D-013). The link is drawn at text height and hit at 44.
+- 20 above (`gap-section`), 8 below.
+''')
+
+import random
+def series(seed,up,n=14):
+    """Deterministic stand-in series: the app draws the API's real 7-day closes."""
+    r=random.Random(seed); v=50.0; out=[]
+    for _ in range(n):
+        v+=(1.6 if up else -1.6)+r.uniform(-4,4); out.append(v)
+    return out
+M=[('BTC','Bitcoin','$67,234.00','1.41%',True,series(1,True)),('ETH','Ethereum','$3,456.00','2.34%',True,series(2,True)),('USDT','Tether','$1.00','0.02%',False,series(3,False))]
+def market_card(t,n,p,c,u,s): return f'<button class="tcx-coin tcx-press" aria-label="{n}, {p}, {"up" if u else "down"} {c}"><span class="tcx-coin__id"><span class="tcx-logo">{t[0]}</span><span class="tcx-coin__name"><span class="bodyStrong" style="display:block">{n}</span><span class="caption tcx-secondary">{t}</span></span></span><span class="figure tcx-num tcx-coin__fig">{p}</span><span class="captionStrong {"tcx-up" if u else "tcx-down"}">{"▲" if u else "▼"} {c}</span>{mini_spark(s,u)}</button>'
+MOVERS=[('PEPE','Pepe','245.60%',series(11,True)),('FLOKI','Floki Inu','189.40%',series(12,True)),('WIF','Dogwifhat','152.35%',series(13,True))]
+def mover_card(t,n,c,s): return f'<button class="tcx-coin tcx-press" aria-label="{n}, up {c[:-1]} percent in 24 hours"><span class="tcx-coin__id"><span class="tcx-logo">{t[0]}</span><span class="tcx-coin__name"><span class="bodyStrong" style="display:block">{t}</span><span class="caption tcx-secondary">{n}</span></span></span><span class="figure tcx-num tcx-up tcx-coin__fig">▲ {c}</span>{mini_spark(s,True)}</button>'
+C['CoinCard']=(doc('Money',330,'Coin cards','<div class="caption tcx-secondary">Market: price, change and trend</div><div class="tcx-scroller">'+''.join(market_card(*m) for m in M)+'</div><div class="caption tcx-secondary">Top gainers: the move is the figure</div><div class="tcx-scroller">'+''.join(mover_card(*m) for m in MOVERS)+'</div>'),
+'''# CoinCard
+
+One coin in a row of three: a market price (Home, Markets) or a top mover (Markets, "Top gainers").
+
+**Provide:** the coin's logo image, name and ticker, and either the price, 24h change and a short price series (market variant), or the change as the headline figure and a series (mover variant).
+
+- `surface`, 1px `border`, `radius-card`, `pad-card` (12) inside. Three cards share the row equally with an 8 gap (`gap-row`); there is no horizontal scroll, "View all" opens the full list.
+- The logo is the coin's real image at 24 (`size-coin-logo`, was 28). The lettered disc in this preview is only a stand-in. Coin brand colours appear only through the logo, never as UI colour.
+- **Market variant:** name (`bodyStrong`) and ticker (`caption`), the price (`figure`, 15 tabular), the change (`captionStrong` with ▲ or ▼), and a 1.5px sparkline in `success` or `danger`.
+- **Mover variant:** ticker (`bodyStrong`) and name (`caption`), then the change as the `figure` in `success` with ▲, and the sparkline. No price: the table below carries it.
+- The accessible label reads the whole card: "Bitcoin, $67,234.00, up 1.41%".
+- Names that don't fit truncate with an ellipsis; the figure never wraps and never truncates.
+
+**Don't:** use a coin's brand colour for the card, or draw a sparkline from fewer than two points. With no series, omit the sparkline.
+''')
+W=[('BTC','Bitcoin','0.0345','≈ $2,319.57','1.41%',True),('ETH','Ethereum','1.25','≈ $4,320.00','2.34%',True),('USDT','Tether','2,500.00','≈ $2,500.00','0.02%',False)]
+def holding_card(t,n,q,v,c,u,hidden=False):
+    q,v=('••••','••••') if hidden else (q,v)
+    return f'<button class="tcx-coin tcx-press" aria-label="{n} wallet, {q} {t}, worth {v}, {"up" if u else "down"} {c}"><span class="tcx-coin__id" style="justify-content:space-between"><span class="tcx-coin__id"><span class="tcx-logo">{t[0]}</span><span class="tcx-coin__name"><span class="bodyStrong" style="display:block">{t}</span><span class="caption tcx-secondary">{n}</span></span></span><span class="tcx-chev">{ic("chev","16")}</span></span><span class="figure tcx-num tcx-coin__fig">{q}</span><span class="caption tcx-secondary tcx-num">{v}</span><span class="{"tcx-up" if u else "tcx-down"} captionStrong">{"▲" if u else "▼"} {c}</span></button>'
+C['HoldingCard']=(doc('Money',330,'Holding card','<div class="caption tcx-secondary">My wallet</div><div class="tcx-scroller">'+''.join(holding_card(*w) for w in W)+'</div><div class="caption tcx-secondary">Balances hidden</div><div class="tcx-scroller">'+''.join(holding_card(*w,hidden=True) for w in W)+'</div>'),
+'''# HoldingCard
+
+One coin the user owns, in the "My wallet" row on Home and at the top of Assets. It is its own component (D-013), split from CoinCard because it answers a different question: how much do I have, not what is it worth.
+
+**Provide:** the coin's logo image, ticker and name, the quantity held (a decimal string), its fiat value, the 24h change of the position, and the route to the coin's wallet.
+
+- Same shell as CoinCard: `surface`, 1px `border`, `radius-card`, `pad-card` (12), three to a row with an 8 gap.
+- Top row: logo (24), ticker (`bodyStrong`), name (`caption`), and a chevron that says the card opens the wallet.
+- The quantity is the `figure` (15, tabular), trailing zeros trimmed, **without the ticker** (it is already in the card's title; adding it would wrap "2,500.00 USDT" at 393). Then the fiat value in `caption` and `textSecondary`, prefixed "≈", then the change.
+- Hidden balances mask the quantity and the value as `••••`. The change stays: it reveals no amount.
+- A coin with a zero balance is not shown on Home. In Assets it shows "0" and a "Buy" action.
+- Accessible label: "Bitcoin wallet, 0.0345 BTC, worth 2,319 dollars 57 cents, up 1.41 percent".
+
+**Don't:** show the balance in the coin's own colour, or round a quantity to fit. Scale the type down one step before cutting digits.
+''')
+
+PROMO_ART='<svg class="tcx-promo__art" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="pg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--primaryLight)"/><stop offset="1" style="stop-color:var(--primary)"/></linearGradient></defs><circle cx="50" cy="52" r="40" style="fill:var(--primarySoft)"/><path d="M50 14c9 7 19 10 28 10v24c0 20-13 32-28 38-15-6-28-18-28-38V24c9 0 19-3 28-10z" fill="url(#pg)"/><path d="m38 50 9 9 16-18" fill="none" style="stroke:var(--onPrimary)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+def promo(): return f'<button class="tcx-promo tcx-press"><span class="tcx-promo__text"><span class="headline" style="display:block">Trade smarter.<br>Grow your assets securely.</span><span class="caption tcx-secondary">Advanced tools, real-time data and bank-grade security.</span></span>{PROMO_ART}<span class="tcx-chev">{ic("chev")}</span></button>'
+C['PromoCard']=(doc('Content',150,'Promo card',promo()),
+'''# PromoCard
+
+A single promotion or feature introduction at the end of a screen, the one place illustration appears.
+
+**Provide:** a two-line title, a one-line body, the art (bitmap or Lottie, gold on dark), and the route.
+
+- `surfaceLight`, 1px `border`, `radius-card`.
+- Copy on the left: `headline` title and `caption` body in `textSecondary`. The art sits on the right at no more than 28% of the card's width, with a chevron after it.
+- At most one per screen, always last. The shield in this preview stands in for the real 3D art in the reference.
+''')
+
+def tabbar(active='Home'):
+    tabs=[('home','Home'),('card','Card'),None,('wallet','Assets'),('market','Market')]
+    out=[]
+    for t in tabs:
+        if t is None: out.append(f'<button class="tcx-pay tcx-press" aria-label="Pay"><span class="tcx-pay__disc">{ic("qr","24")}<span class="tab">PAY</span></span></button>'); continue
+        i,n=t; out.append(f'<button class="tcx-tab tcx-press"{" aria-current=\"page\"" if n==active else ""}>{ic(i,"24")}<span class="tab">{n}</span></button>')
+    return '<nav class="tcx-tabbar" aria-label="Main">'+''.join(out)+'</nav>'
+C['TabBar']=(doc('Navigation',140,'Tab bar',tabbar()),
+'''# TabBar
+
+The app's five destinations, with Pay as a raised gold button in the centre.
+
+**Provide:** the active route. The tabs are fixed: Home, Card, Pay, Assets, Market.
+
+- `background` fill with a 1px `border` top line, above the home indicator's safe area.
+- Tabs: 24pt lucide icons, with uppercase `tab` labels. Active tabs use `tabIconSelected`; inactive ones use `tabIconDefault`.
+- **Pay:** a 60 disc (`size-pay`) raised 18 above the bar, ringed in `background` so it reads as cut out of the bar. In dark mode it has a `primaryLight`-to-`primary` radial fill and `shadow-pay`; in light mode it is a flat `primary` fill. The QR icon and the PAY label are `onPrimary`: the reference shows white, which is 2.0:1 on gold.
+- Tab switches cross-fade in 150 ms; there's no bounce.
+''')
+
+C['ChangePill']=(doc('Money',70,'Change pill','<div class="tcx-card"><div class="tcx-row">'+up('5.23%')+down('0.02%')+'<span class="captionStrong tcx-up">▲ 1.41%</span><span class="captionStrong tcx-down">▼ 0.02%</span></div></div>'),
+'''# ChangePill
+
+A price or balance movement over a period.
+
+**Provide:** a signed change as a decimal string (never a float), and the period it covers.
+
+- The pill form sits beside a hero figure: `successSoft` with `success` text, or `dangerSoft` with `danger` text, in `captionStrong` with tabular numerals.
+- The bare form (text only) goes in cards and split rows.
+- Always show ▲ or ▼. Colour is never the only signal, and the accessible label says "up" or "down".
+- Zero shows as "0.00%" in `textSecondary`, with no arrow.
+- **Put the pill on `surface`.** In light mode `success` on `successSoft` over `background` is 4.3:1 and `danger` on `dangerSoft` is 4.2:1, both under AA at 11pt; over `surface` they are 4.7 and 4.6.
+- **In a table row** (CoinTable) the pill carries a signed figure instead of an arrow, "+1.41%" or "−0.02%" with a true minus: the sign is the non-colour cue and a ▲ would cost 10pt of width per row.
+''')
+
+C['StatusChip']=(doc('Content',70,'Status chip','<div class="tcx-card"><div class="tcx-row"><span class="tcx-chip tcx-chip--completed captionStrong">Completed</span><span class="tcx-chip tcx-chip--pending captionStrong">Pending</span><span class="tcx-chip tcx-chip--pending captionStrong">In process</span><span class="tcx-chip tcx-chip--pending captionStrong">Under review</span><span class="tcx-chip tcx-chip--failed captionStrong">Failed</span></div></div>'),
+'''# StatusChip
+
+The state of a transaction, verification or request, in one word.
+
+**Provide:** a status from the API's enum. Map it with an exhaustive switch, so a new status fails to compile instead of showing blank.
+
+- Completed: `success` on `successSoft`.
+- Pending, In process and Under review: `warning` on `primarySoft`. "In process" is the customer-facing word for the API's processing status (D-013).
+- Failed and Cancelled: `danger` on `dangerSoft`.
+- The text is the status word in `captionStrong`, sentence case. All three pairs pass 4.5:1 in both themes **on `surface`**; on `background` in light mode they drop to about 4.2:1, so chips live inside cards and list groups.
+''')
+
+C['Button']=(doc('Actions',260,'Buttons',f'''<button class="tcx-btn tcx-btn--primary tcx-btn--block tcx-press">Send ₦5,000</button>
+<button class="tcx-btn tcx-btn--primary tcx-btn--block" aria-busy="true" aria-label="Sending"><span class="tcx-spinner"></span></button>
+<div class="tcx-row"><button class="tcx-btn tcx-btn--secondary tcx-press">Cancel</button><button class="tcx-btn tcx-btn--primary tcx-press" aria-disabled="true">Confirm sale</button><button class="tcx-btn tcx-btn--text tcx-press">Use max</button></div>'''),
+'''# Button
+
+The action a person takes on a screen, in three weights.
+
+**Provide:** a label that says exactly what happens ("Send ₦5,000", "Confirm sale"), a handler, and the loading and disabled flags.
+
+- **Primary:** a `primary` fill with an `onPrimary` label (`bodyStrong`), 48 tall (`size-control`), `radius-tile` (12), full width at the bottom of the screen. Pressed, it uses `primaryLight` in dark mode. One per screen.
+- **Secondary:** transparent, with a 1px `borderStrong` edge and a `text` label.
+- **Text:** a `primaryLight` label only, for small inline actions.
+- **Loading:** an inline spinner replaces the label at the same width, with `aria-busy` set. The button can't be pressed again while loading, because money actions must not double-submit.
+- **Disabled:** 40% opacity. Say why nearby: "Enter an amount".
+- The success screen echoes the same verb: Send becomes "Sent".
+''')
+
+C['Input']=(doc('Input',290,'Input',f'''<div class="tcx-field"><label class="bodyStrong" for="a">Account number</label><input class="tcx-input tcx-num" id="a" inputmode="numeric" value="0123456789"></div>
+<div class="tcx-field"><label class="bodyStrong" for="b">Email</label><input class="tcx-input" id="b" type="email" placeholder="you@example.com"></div>
+<div class="tcx-field"><label class="bodyStrong" for="c">Amount</label><input class="tcx-input tcx-num" id="c" inputmode="decimal" value="500,000" aria-invalid="true" aria-describedby="ce"><span id="ce" class="caption tcx-down">Daily limit reached. You can send ₦4,500 more today.</span></div>'''),
+'''# Input
+
+A labelled single-line field.
+
+**Provide:** a visible label, the value, the right keyboard (`numeric`, `decimal`, `email-address`, `phone-pad`), and an error message from validation.
+
+- 48 tall (`size-control`), `inputBg`, a 1px `borderStrong` edge and `radius-tile`.
+- Focus: a 1.5px `tint` edge.
+- Error: a `danger` edge, with the message below in `caption` `danger`. It names the cause and the fix.
+- The label sits above in `bodyStrong` (13). Text is `body` (13). A placeholder is an example, never the label.
+- It keeps what was typed after an error. It never clears money or account fields on failure.
+''')
+
+C['AmountInput']=(doc('Money',230,'Amount entry',f'''<div class="tcx-amount">
+  <button class="tcx-pill caption tcx-press">NGN{ic("chevdown","16")}</button>
+  <div class="display tcx-num" aria-live="polite">₦5,000.00</div>
+  <div class="tcx-amount__meta"><span class="caption tcx-secondary">Balance ₦46,440.00</span><button class="tcx-max tcx-press">Max</button></div>
+  <div class="caption tcx-muted">Daily limit ₦500,000 · ₦4,500 left today</div>
+</div>'''),
+'''# AmountInput
+
+The amount being sent, bought, sold or withdrawn: the hero of every money flow.
+
+**Provide:** the currency (with a switcher if more than one is allowed), the amount as a decimal string, the balance, and the limits from the server.
+
+- The amount is `display`, centred and tabular, with the currency switcher pill above it.
+- The balance and a Max chip (`primarySoft` with `primaryLight` text) sit below. Limits show in `caption`.
+- Parse and format with decimal strings in minor-unit precision: fiat to 2 places, crypto to the coin's precision. Never use floats.
+- Validate against the server's rules and show the server's message inline. Never trust a client-side total.
+''')
+
+rows=[('in','Deposit','From GTBank •• 4821','+₦50,000.00','Completed','completed','tcx-up'),('out','Sent to Ada Obi','Today, 14:02','₦5,000.00','Pending','pending',''),('out','Withdrawal','Yesterday, 09:15','₦20,000.00','Failed','failed','')]
+C['ListRow']=(doc('Content',260,'List rows','<div class="tcx-list">'+''.join(f'<button class="tcx-listrow tcx-press" style="width:100%;text-align:left"><span class="tcx-listrow__well">{ic(i)}</span><span class="tcx-listrow__main"><span class="bodyStrong" style="display:block">{t}</span><span class="caption tcx-secondary">{s}</span></span><span class="tcx-listrow__end"><span class="figure tcx-num {c}">{a}</span><span class="tcx-chip tcx-chip--{k} captionStrong">{st}</span></span></button>' for i,t,s,a,st,k,c in rows)+'</div>'),
+'''# ListRow
+
+One item in a grouped list: a transaction, a setting, a recipient.
+
+**Provide:** an icon, a title, a subtitle, and optionally an amount with a status or a trailing chevron.
+
+- 56 tall (`size-row-list`), inside a `surface` group with `radius-card` and `pad-card` side padding. Hairline separators are inset 56 from the left, so they line up after the icon.
+- A 32 `surfaceLight` icon well holds the icon in `textSecondary`. The title is `bodyStrong`; the subtitle is `caption` in `textSecondary`.
+- Amounts: credits are `success` with "+", debits are `text`. Both are `figure` and tabular. The StatusChip sits under the amount.
+- Mask account numbers to their last four digits.
+''')
+
+C['BottomSheet']=(doc('Input',330,'Bottom sheet',f'''<div class="tcx-scrim"><div class="tcx-sheet" role="dialog" aria-label="Confirm transfer">
+<div class="tcx-grabber"></div>
+<div class="title">Confirm transfer</div>
+<div class="tcx-list"><div class="tcx-listrow"><span class="tcx-listrow__main"><span class="caption tcx-secondary">To</span><span class="bodyStrong" style="display:block">Ada Obi · GTBank •• 4821</span></span></div><div class="tcx-listrow"><span class="tcx-listrow__main"><span class="caption tcx-secondary">Amount</span><span class="figure tcx-num" style="display:block">₦5,000.00</span></span><span class="caption tcx-secondary">Fee ₦10.00</span></div></div>
+<button class="tcx-btn tcx-btn--primary tcx-btn--block tcx-press">Send ₦5,010.00</button>
+</div></div>'''),
+'''# BottomSheet
+
+A short task layered over the current screen: a picker, a confirmation, or PIN entry.
+
+**Provide:** a title, the content, and one primary action. Dismissal is a swipe down, the scrim, or a Cancel text button.
+
+- `surface` with `radius-sheet` top corners and a 36×4 grabber in `border`, over an `overlay` scrim.
+- It slides up in 250 ms; with reduce motion it fades in.
+- A money confirmation shows exactly what will move: recipient, amount, fee and total. The button names the total.
+- Focus moves into the sheet when it opens and returns to the trigger when it closes.
+''')
+
+keys=''.join(f'<button class="tcx-key tcx-press tcx-num">{k}</button>' for k in '123456789')
+C['PinPad']=(doc('Input',470,'PIN pad',f'''<div class="tcx-pin">
+<div class="headline">Enter your PIN</div>
+<div class="tcx-pin__dots" role="img" aria-label="2 of 4 digits entered"><i class="tcx-pin__dot tcx-pin__dot--on"></i><i class="tcx-pin__dot tcx-pin__dot--on"></i><i class="tcx-pin__dot"></i><i class="tcx-pin__dot"></i></div>
+<div class="tcx-pin__keys">{keys}<button class="tcx-key tcx-key--ghost tcx-press" aria-label="Use Face ID">{ic("finger","24")}</button><button class="tcx-key tcx-press tcx-num">0</button><button class="tcx-key tcx-key--ghost tcx-press" aria-label="Delete">{ic("del","24")}</button></div>
+<div class="caption tcx-down">Wrong PIN. 2 attempts left.</div>
+</div>''',wide=True),
+'''# PinPad
+
+The custom keypad for the transaction PIN and PIN sign-in.
+
+**Provide:** the number of digits (4), a submit handler, the attempts left and the lockout time from the server, and whether biometrics are available.
+
+- Four dots: 14 rings in `borderStrong`, filled `primary` as digits are entered.
+- A 3×4 grid of 64 circular keys in `surfaceLight`, with digits in `title` weight. Biometrics sit bottom left and delete bottom right, each with a label.
+- A wrong PIN shakes the dots with an error haptic and shows the attempts left in `danger` `caption`. A lockout states when it ends ("Try again at 14:30").
+- Never log, store or echo the digits. Clear them after each submit.
+''')
+
+C['Toast']=(doc('Feedback',140,'Toast',f'<div class="tcx-toast" role="status"><span class="tcx-up">{ic("ok")}</span><span class="body">Sent ₦5,000 to Ada Obi</span></div><div class="tcx-toast" role="status"><span class="tcx-gold">{ic("alert")}</span><span class="body">Selling crypto is not available yet</span></div>'),
+'''# Toast
+
+One line confirming an action or explaining a blocked one.
+
+**Provide:** the message and its tone (success, info or error).
+
+- Shown at the top: `surfaceLight`, 1px `border`, `radius-tile`, with the icon in its status colour and one line of `body`.
+- It auto-dismisses after 4 s, stays while touched, and is announced as a status.
+- Use the same verb as the action ("Sent", "Saved"). Errors that need a fix go inline or in an ErrorBanner, not in a toast.
+''')
+
+C['Skeleton']=(doc('Feedback',300,'Skeleton','''<div class="tcx-hero" aria-busy="true" aria-label="Loading balance"><div class="tcx-hero__body"><div class="tcx-skel" style="width:120px;height:18px"></div><div class="tcx-skel" style="width:200px;height:40px;margin-top:12px"></div><div class="tcx-skel" style="width:90px;height:20px;margin-top:10px"></div></div></div>
+<div class="tcx-tiles"><div class="tcx-skel" style="height:64px;border-radius:12px"></div><div class="tcx-skel" style="height:64px;border-radius:12px"></div><div class="tcx-skel" style="height:64px;border-radius:12px"></div><div class="tcx-skel" style="height:64px;border-radius:12px"></div><div class="tcx-skel" style="height:64px;border-radius:12px"></div></div>
+<div class="tcx-list"><div class="tcx-listrow"><div class="tcx-skel" style="width:36px;height:36px;border-radius:999px"></div><div style="flex:1"><div class="tcx-skel" style="width:60%;height:14px"></div><div class="tcx-skel" style="width:40%;height:12px;margin-top:8px"></div></div></div></div>'''),
+'''# Skeleton
+
+The loading state, drawn in the exact layout of the content it stands in for.
+
+**Provide:** nothing but the layout: compose blocks to match the real component's sizes and radii.
+
+- Blocks are `surfaceLight` with a slow 1.2 s shimmer in `border`. With reduce motion, they are static.
+- Keep the real containers (hero border, tile grid, list group), so nothing jumps when data arrives.
+- No full-screen spinners. Buttons use their own inline spinner.
+''')
+
+C['EmptyState']=(doc('Feedback',260,'Empty state',f'<div class="tcx-card"><div class="tcx-empty"><span class="tcx-empty__ring">{ic("inbox","24")}</span><div class="headline">No transactions yet</div><div class="caption tcx-secondary">Fund your wallet to send, buy and pay.</div><button class="tcx-btn tcx-btn--primary tcx-press">Fund wallet</button></div></div>'),
+'''# EmptyState
+
+What a screen shows when there is nothing to list yet: what is missing, and the action that fills it.
+
+**Provide:** an icon, a `headline` naming what is missing, one line on what to do, and one primary action.
+
+- The icon sits in a 48 `tint` ring.
+- Write it as an invitation: "No transactions yet" with "Fund wallet", not "Nothing here".
+''')
+
+C['ErrorBanner']=(doc('Feedback',190,'Error and offline banners',f'''<div class="tcx-banner" role="alert"><span class="tcx-banner__icon">{ic("alert")}</span><div style="flex:1"><div class="bodyStrong">Prices didn't load</div><div class="caption tcx-secondary">Showing prices from 14:02. Check your connection, then try again.</div></div><button class="tcx-btn tcx-btn--text tcx-press" style="min-height:44px">Retry</button></div>
+<div class="tcx-banner tcx-banner--offline" role="status"><span class="tcx-banner__icon">{ic("wifioff")}</span><div class="caption">You're offline. Balances may be out of date.</div></div>'''),
+'''# ErrorBanner
+
+A failure or offline state shown above content that is still useful.
+
+**Provide:** what happened, what to do, and a Retry handler. Also the time of the cached data, if any.
+
+- **Error:** `dangerSoft` fill, a `danger` icon, a `bodyStrong` title and a `caption` explanation, plus a Retry text button.
+- **Offline:** a `surfaceLight` fill under the header. Money actions are disabled, with that as the reason.
+- Keep the cached data on screen below the banner. Never apologise; never say just "Something went wrong".
+- A partial failure (one provider down) gets an inline note in that section only, not a page banner.
+''')
+
+# ====================================================================================
+# v2 (D-013): shared helpers for the market and referral components and the screens
+# ====================================================================================
+def area_spark(vals,up,uid,w=60,h=24):
+    pts,d=spark_path(vals,w,h,2); lx,ly=pts[-1]; c='var(--success)' if up else 'var(--danger)'
+    return (f'<svg class="tcx-stat__spark" viewBox="0 0 {w} {h}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="a{uid}" x1="0" y1="0" x2="0" y2="1">'
+            f'<stop offset="0" style="stop-color:{c};stop-opacity:.3"/><stop offset="1" style="stop-color:{c};stop-opacity:0"/></linearGradient></defs>'
+            f'<path d="{d} L{lx:.1f} {h} L2 {h} Z" fill="url(#a{uid})"/><path d="{d}" fill="none" style="stroke:{c}" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>')
+def row_spark(vals,up):
+    _,d=spark_path(vals,40,20,2); c='var(--success)' if up else 'var(--danger)'
+    return f'<svg class="tcx-rowspark" viewBox="0 0 40 20" preserveAspectRatio="none" aria-hidden="true"><path d="{d}" fill="none" style="stroke:{c}" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>'
+def seed_of(sym): return sum(ord(c)*(i+3) for i,c in enumerate(sym))
+MINUS='−'
+def pct(v):  # '+1.41' / '-0.02' -> display with a true minus
+    return v.replace('-',MINUS) if v.startswith('-') else v
+def star(on,label,lg=False):
+    return f'<button class="tcx-star tcx-press{" tcx-star--lg" if lg else ""}" aria-pressed="{"true" if on else "false"}" aria-label="{label}">{ic("star")}</button>'
+def new_badge(): return '<span class="tcx-new">NEW</span>'
+def fchip(icon,label,on=False,disabled=False,radio=True):
+    attr=(f'role="radio" aria-checked="{"true" if on else "false"}"' if radio else f'aria-pressed="{"true" if on else "false"}"')
+    return f'<button class="tcx-fchip tcx-press" {attr}{" aria-disabled=\"true\"" if disabled else ""}>{ic(icon,"16") if icon else ""}<span class="bodyStrong">{label}</span></button>'
+MARKET_CHIPS=[('grid','All coins'),('up','Gainers'),('dn','Losers'),('spark','New'),('star','Watchlist')]
+def chips(active='All coins',fit=False):
+    return f'<div class="tcx-chips{" tcx-chips--fit" if fit else ""}" role="radiogroup" aria-label="Filter coins">'+''.join(fchip(i,l,l==active) for i,l in MARKET_CHIPS)+'</div>'
+def seg(labels,active,kind='radio',aria='Period'):
+    if kind=='radio':
+        items=''.join(f'<button class="tcx-seg__item bodyStrong tcx-press" role="radio" aria-checked="{"true" if l==active else "false"}">{l}</button>' for l in labels)
+        return f'<div class="tcx-seg" role="radiogroup" aria-label="{aria}">{items}</div>'
+    items=''.join(f'<button class="tcx-seg__item bodyStrong tcx-press" role="tab" aria-selected="{"true" if l==active else "false"}">{l}</button>' for l in labels)
+    return f'<div class="tcx-seg" role="tablist" aria-label="{aria}">{items}</div>'
+PERIODS=['24h','7d','30d','1y']
+def stat_card(label,fig,chg,up_,uid):
+    sym='▲' if up_ else '▼'; cls='tcx-up' if up_ else 'tcx-down'
+    return (f'<div class="tcx-stat" role="group" aria-label="{label} {fig}, {"up" if up_ else "down"} {chg} in 24 hours"><span class="caption tcx-secondary">{label}</span><span class="figure tcx-num">{fig}</span>'
+            f'<div class="tcx-stat__foot"><span class="captionStrong tcx-num {cls}">{sym} {chg}</span>{area_spark(series(seed_of(uid),up_),up_,uid)}</div></div>')
+def stat_skel(): return '<div class="tcx-stat" aria-hidden="true"><div class="tcx-skel" style="width:60px;height:11px"></div><div class="tcx-skel" style="width:78px;height:15px;margin-top:4px"></div><div class="tcx-skel" style="width:100%;height:24px;margin-top:6px"></div></div>'
+def stat_unavailable(label): return f'<div class="tcx-stat" role="group" aria-label="{label}, not available right now"><span class="caption tcx-secondary">{label}</span><span class="figure tcx-num tcx-secondary">–</span><span class="caption tcx-secondary" style="margin-top:4px">Not available right now</span></div>'
+STATS=[('Market cap','$2.41T','2.35%',True,'mc'),('24h volume','$89.42B','6.12%',True,'vol'),('BTC dominance','52.68%','0.45%',False,'dom')]
+
+# ---- Coin table ---------------------------------------------------------------
+# (name, ticker, price, change %, volume, listed, watched)
+MKT=[('Bitcoin','BTC','$67,234.00','+1.41','$38.2B','',True),('Ethereum','ETH','$3,456.00','+2.34','$16.4B','',False),('Tether','USDT','$1.00','-0.02','$52.8B','',False),
+     ('BNB','BNB','$587.74','+0.82','$1.9B','',False),('Solana','SOL','$145.30','+5.67','$3.2B','',False),('XRP','XRP','$0.52','-1.23','$1.4B','',False),
+     ('USD Coin','USDC','$1.00','+0.01','$6.1B','',False),('Cardano','ADA','$0.45','+1.56','$412.6M','',False)]
+GAIN=[('Pepe','PEPE','$0.00001234','+245.60','$1.23B','',False),('Floki Inu','FLOKI','$0.0002345','+189.40','$856.21M','',False),('Dogwifhat','WIF','$2.35','+152.35','$643.12M','',False),
+      ('Bonk','BONK','$0.00001876','+98.72','$512.38M','',False),('Shiba Inu','SHIB','$0.00002567','+73.21','$478.65M','',False),('Book of Meme','BOME','$0.01234','+62.45','$412.91M','',False),
+      ('JasmyCoin','JASMY','$0.02456','+45.32','$398.47M','',False),('The Graph','GRT','$0.2345','+38.67','$362.11M','',False),('Render','RNDR','$7.45','+32.14','$321.78M','',False),('Arweave','AR','$28.74','+29.11','$298.64M','',False)]
+LOSE=[('eCash','XEC','$0.0000234','-18.75','$128.34M','',False),('Terra Classic','LUNC','$0.0000912','-12.42','$98.21M','',False),('Conflux','CFX','$0.1234','-9.88','$76.11M','',False),
+      ('FTX Token','FTT','$1.23','-8.67','$65.47M','',False),('Stacks','STX','$1.45','-7.32','$58.92M','',False),('Dash','DASH','$24.56','-6.21','$54.31M','',False),
+      ('Zcash','ZEC','$28.74','-5.43','$47.28M','',False),('Chiliz','CHZ','$0.0678','-4.98','$41.18M','',False),('Internet Computer','ICP','$7.89','-4.32','$38.75M','',False),('Basic Attention','BAT','$0.1567','-3.91','$32.62M','',False)]
+NEWL=[('Echelon Prime','PRIME','$5.67','+12.45','','2h ago',False),('ZK Jellies','ZKJ','$0.89','+8.76','','4h ago',False),('Mode Network','MODE','$0.021','+6.34','','6h ago',False),
+      ('Ethena','ENA','$0.78','+5.21','','8h ago',False),('Drift Protocol','DRIFT','$1.25','+4.32','','10h ago',False),('Pixels','PIXEL','$0.152','+3.87','','12h ago',False),
+      ('Saga','SAGA','$1.78','+3.21','','14h ago',False),('Heroes of Mavia','MAVIA','$0.45','+2.76','','16h ago',False),('Dymension','DYM','$2.35','+2.41','','18h ago',False),('AltLayer','ALT','$0.105','+2.13','','20h ago',False)]
+WATCH=[('Bitcoin','BTC','$67,234.00','+1.41','','',True),('Ethereum','ETH','$3,456.00','+2.34','','',True),('Solana','SOL','$145.30','+5.67','','',True),
+       ('XRP','XRP','$0.52','-1.23','','',True),('Cardano','ADA','$0.45','+1.56','','',True),('BNB','BNB','$587.74','+0.82','','',True)]
+RECENT=[('Bitcoin','BTC','$67,234.00','+1.41','','',True),('Ethereum','ETH','$3,456.00','+2.34','','',True),('Tether','USDT','$1.00','-0.02','','',False),
+        ('BNB','BNB','$587.74','+0.82','','',True),('Solana','SOL','$145.30','+5.67','','',True),('XRP','XRP','$0.52','-1.23','','',True)]
+TRAIL={'volume':'Volume','listed':'Listed','watch':'Watch'}
+SUBS=str.maketrans('0123456789','₀₁₂₃₄₅₆₇₈₉')
+def fmt_price(p):
+    """Prices under $0.001 use a subscript zero count: $0.00001234 shows as $0.0₄1234 (the full value is in the accessible label)."""
+    v=p.lstrip('$')
+    if v.startswith('0.'):
+        frac=v[2:]; z=len(frac)-len(frac.lstrip('0'))
+        if z>=3: return '$0.0'+str(z).translate(SUBS)+frac[z:z+4]
+    return p
+def coin_row(i,c,trailing,show_new=False):
+    name,tick,price,chg,vol,listed,watched=c
+    upv=not chg.startswith('-'); mag=chg.lstrip('+-')
+    cls='tcx-change--up' if upv else 'tcx-change--down'
+    label=f'{name}, {price}, {"up" if upv else "down"} {mag} percent'+(f', listed {listed}' if trailing=='listed' else '')
+    if trailing=='volume': end=f'<span class="caption tcx-num tcx-trow__end">{vol}</span>'; label+=f', 24 hour volume {vol}'
+    elif trailing=='listed': end=f'<span class="caption tcx-num tcx-trow__end">{listed}</span>'
+    else:
+        end=star(watched,f'{"Remove" if watched else "Add"} {name} {"from" if watched else "to"} watchlist'); label+=', in your watchlist' if watched else ''
+    badge=new_badge() if show_new else ''
+    return (f'<div class="tcx-trow tcx-press" role="row" tabindex="0" aria-label="{label}"><span class="caption tcx-num tcx-trow__rank" role="cell">{i}</span>'
+            f'<span class="tcx-trow__coin" role="cell"><span class="tcx-logo">{tick[0]}</span><span class="tcx-trow__name"><span class="bodyStrong tcx-ellipsis">{name}</span><span class="tcx-tick"><span class="caption tcx-secondary">{tick}</span>{badge}</span></span></span>'
+            f'<span class="body tcx-num" role="cell">{fmt_price(price)}</span><span role="cell">{row_spark(series(seed_of(tick),upv),upv)}</span>'
+            f'<span class="tcx-change {cls} captionStrong tcx-num" role="cell">{pct(chg)}%</span><span role="cell" style="display:flex;justify-content:flex-end">{end}</span></div>')
+def coin_head(trailing):
+    return ('<div class="tcx-thead caption" role="row"><span role="columnheader">#</span><span role="columnheader" style="justify-self:start">Coin</span>'
+            f'<span role="columnheader">Price</span><span role="columnheader">7d</span><span role="columnheader">24h</span><span role="columnheader">{TRAIL[trailing]}</span></div>')
+def coin_table(rows,trailing,aria,new_all=False,foot=None,head=True):
+    body=''.join(coin_row(i+1,c,trailing,show_new=new_all) for i,c in enumerate(rows))
+    return f'<div class="tcx-table{" tcx-table--watch" if trailing=="watch" else ""}" role="table" aria-label="{aria}">{coin_head(trailing) if head else ""}{body}{foot or ""}</div>'
+def table_skeleton(n=6,trailing='watch'):
+    row=('<div class="tcx-trow" aria-hidden="true"><div class="tcx-skel" style="width:8px;height:10px"></div><div class="tcx-trow__coin"><div class="tcx-skel" style="width:24px;height:24px;border-radius:999px;flex:none"></div>'
+         '<div><div class="tcx-skel" style="width:52px;height:12px"></div><div class="tcx-skel" style="width:30px;height:10px;margin-top:4px"></div></div></div>'
+         '<div class="tcx-skel" style="width:50px;height:12px"></div><div class="tcx-skel" style="width:32px;height:12px"></div><div class="tcx-skel" style="width:50px;height:18px;border-radius:999px"></div><div class="tcx-skel" style="width:24px;height:12px"></div></div>')
+    return f'<div class="tcx-table tcx-table--loading{" tcx-table--watch" if trailing=="watch" else ""}" aria-busy="true" aria-label="Loading coins">{coin_head(trailing)}{row*n}</div>'
+def err_banner(title,body):
+    return f'<div class="tcx-banner" role="alert"><span class="tcx-banner__icon">{ic("alert")}</span><div style="flex:1"><div class="bodyStrong">{title}</div><div class="caption tcx-secondary">{body}</div></div><button class="tcx-btn tcx-btn--text tcx-press" style="min-height:44px">Retry</button></div>'
+def empty_card(icon,title,body,action=None):
+    btn=f'<button class="tcx-btn tcx-btn--primary tcx-press">{action}</button>' if action else ''
+    return f'<div class="tcx-card"><div class="tcx-empty"><span class="tcx-empty__ring">{ic(icon,"24")}</span><div class="headline">{title}</div><div class="caption tcx-secondary" style="max-width:260px">{body}</div>{btn}</div></div>'
+
+# ---- FilterChip -----------------------------------------------------------------
+C['FilterChip']=(doc('Navigation',250,'Filter chip',f'''<div class="caption tcx-secondary">Single choice: one chip is on</div>
+{chips('All coins',fit=False)}
+<div class="caption tcx-secondary">Another chip on, one disabled</div>
+<div class="tcx-chips tcx-chips--fit" role="radiogroup" aria-label="Filter coins">{fchip('grid','All coins')}{fchip('up','Gainers',True)}{fchip('dn','Losers',disabled=True)}</div>
+<div class="caption tcx-secondary">Multi-select toggle (aria-pressed)</div>
+<div class="tcx-chips tcx-chips--fit">{fchip('filter','Under $1',True,radio=False)}{fchip('star','In watchlist',False,radio=False)}</div>'''),
+'''# FilterChip
+
+A pill that narrows a list in place: "All coins", "Gainers", "Losers", "New", "Watchlist" above the Markets table.
+
+**Provide:** a label, an optional lucide icon, whether it is on, and a handler. A row of chips is either single-choice (`radiogroup`, one chip always on) or multi-select (each chip a toggle button with `aria-pressed`).
+
+**Anatomy**
+- A pill 32 tall (`size-chip`), `radius-full`, a 1px `border` and a `surface` fill. 10 on the icon side and 12 on the other, a 16pt icon, a 4 gap, then the label in `bodyStrong` (13).
+- The icon is optional. Use one only where it helps scanning (a trend arrow for Gainers, a star for Watchlist); "All coins" gets the grid because a row where only some chips have icons looks broken.
+- The row scrolls horizontally with the last chip peeking and a fade at the right edge. Never wrap chips onto a second line.
+
+**States**
+- **Default:** `surface` fill, `border` edge, `text` label, `textSecondary` icon.
+- **On:** a `primarySoft` wash layered over `surface`, a `primaryBorder` edge, `primaryLight` label and `tint` icon. The wash is layered over `surface` on purpose: straight over `background` in light mode `primaryLight` is 4.2:1, over `surface` it is 4.6:1 (AA).
+- **Pressed:** scale 0.97 and a light haptic. **Focus:** the 2px `tint` ring. **Disabled:** 40% opacity, and say why nearby if it matters.
+- The visible chip is 32 tall; the hit area extends to 44 top and bottom (`hitSlop`), and neighbouring chips are 8 apart so hit areas never overlap sideways.
+
+**Accessibility**
+- Single-choice: the row is a `radiogroup` with a label ("Filter coins"), and each chip is a `radio` with `accessibilityState.checked`. Multi-select: each chip is a button with `accessibilityState.selected`.
+- Changing the chip announces the result: "Gainers, 24 coins".
+
+**Do**
+- Keep labels to one or two words in sentence case.
+- Keep the first chip as the "everything" reset.
+
+**Don't**
+- Don't fill the chip solid gold: the one gold fill on a screen is its primary action (or the Pay disc).
+- Don't use a chip to navigate to another screen; use a row or a link.
+''')
+
+# ---- SegmentedControl -----------------------------------------------------------
+C['SegmentedControl']=(doc('Navigation',230,'Segmented control',f'''<div class="caption tcx-secondary">Period: four equal segments</div>
+{seg(PERIODS,'24h')}
+{seg(PERIODS,'30d')}
+<div class="caption tcx-secondary">Two tabs, with content below</div>
+{seg(['My watchlist','Recently viewed'],'My watchlist','tab','Watchlist')}
+{seg(['My watchlist','Recently viewed'],'Recently viewed','tab','Watchlist')}'''),
+'''# SegmentedControl
+
+Switches between two to four peer views of the same list: the period on Gainers, Losers and New listings (24h, 7d, 30d, 1y), and the two tabs on Watchlist (My watchlist, Recently viewed).
+
+**Provide:** the labels, the selected one, and a handler. Use `radiogroup` for a setting that re-queries the same list (period) and `tablist` when each segment is a different list under it (Watchlist).
+
+**Anatomy**
+- A track in `surface` with a 1px `border` and `radius-control` (10), 2 of padding. Segments share the width equally.
+- Each segment is 32 tall (`size-chip`) with the label in `bodyStrong` (13), centred. Labels are lower case for periods ("24h", "7d", "30d", "1y") and sentence case for tabs.
+
+**States**
+- **Selected:** a `primarySoft` wash over `surface`, a `primaryBorder` edge and a `primaryLight` label (4.6:1 in light mode).
+- **Unselected:** `textSecondary` label on the track (7.3:1 in light mode).
+- **Pressed:** scale 0.97. **Focus:** the 2px `tint` ring. The selection moves with a 150 ms cross-fade, not a slide; with reduce motion it is instant.
+- **Loading:** keep the control live. Only the list below shows a skeleton, so a slow period does not freeze the control.
+- The visible segment is 32 tall and the hit area extends to 44 vertically; segments are never narrower than 44.
+
+**Accessibility**
+- Period: `radiogroup` labelled "Period", each segment a `radio` ("24 hours" as the accessible name, "24h" on screen).
+- Tabs: `tablist`, each segment a `tab` with `selected`, controlling the list below.
+
+**Do**
+- Reset scroll to the top when the period changes, and keep the same sort.
+
+**Don't**
+- Don't use more than four segments, and don't colour a segment by what it shows (no red "Losers" tab): green and red mean a market move, never a selection.
+''')
+
+# ---- MarketStatCard -------------------------------------------------------------
+C['MarketStatCard']=(doc('Markets',270,'Market stat card',f'''<div class="caption tcx-secondary">Market-wide figures, three to a row</div>
+<div class="tcx-scroller">{''.join(stat_card(*s) for s in STATS)}</div>
+<div class="caption tcx-secondary">Loading</div>
+<div class="tcx-scroller">{stat_skel()*3}</div>
+<div class="caption tcx-secondary">One figure unavailable</div>
+<div class="tcx-scroller">{stat_card(*STATS[0])}{stat_unavailable('24h volume')}{stat_card(*STATS[2])}</div>'''),
+'''# MarketStatCard
+
+One market-wide figure with its 24h move and a trend: Market cap, 24h volume, BTC dominance. They sit three to a row at the top of Markets.
+
+**Provide:** a label, the figure as a pre-formatted string with a compact suffix ($2.41T, $89.42B, 52.68%), the 24h change as a signed decimal, and the series for the sparkline.
+
+**Anatomy**
+- `surface`, 1px `border`, `radius-card`, `pad-card` (12). Three cards share the row with an 8 gap (`gap-row`), so each is about 115 wide at 393.
+- Top to bottom: the label (`caption`, `textSecondary`), the figure (`figure`, 15, tabular), then a foot row with the change (`captionStrong`, ▲ or ▼) on the left and a 24 tall sparkline on the right, in `success` or `danger` with a faint fade underneath.
+- No coin logo, no card background colour. BTC dominance does not get a Bitcoin orange.
+
+**States**
+- **Default:** as above. Press is not defined: these cards inform, they don't navigate.
+- **Loading:** a skeleton in the same three-line layout.
+- **Unavailable:** an en dash for the figure and "Not available right now" below. Never show 0 for a missing figure.
+- **Stale:** if the data is older than a few minutes, the whole row gets a quiet "Updated 14:02" in `caption` under it, and the ErrorBanner is shown if a refresh failed.
+
+**Accessibility**
+- Each card is one element reading "Market cap $2.41T, up 2.35 percent in 24 hours". The sparkline is decorative.
+- The figure stays on one line: scale it down one step before cutting digits.
+
+**Do**
+- Format large figures with one compact suffix (K, M, B, T) and two decimals.
+
+**Don't**
+- Don't use the green or red of the change as a card or border colour; it applies to the change and the trend line only.
+- Don't link the card anywhere unless there is a screen for it.
+''')
+
+# ---- WatchStar ------------------------------------------------------------------
+C['WatchStar']=(doc('Markets',250,'Watch star',f'''<div class="caption tcx-secondary">Not watching, then watching. The dashed square is the 44 hit area.</div>
+<div class="tcx-row" style="gap:24px"><div style="outline:1px dashed var(--borderStrong);border-radius:4px">{star(False,'Add Bitcoin to watchlist',True).replace('<button ','<button style="margin:0" ')}</div><div style="outline:1px dashed var(--borderStrong);border-radius:4px">{star(True,'Remove Bitcoin from watchlist',True).replace('<button ','<button style="margin:0" ')}</div></div>
+<div class="caption tcx-secondary">In a table row (18pt icon)</div>
+<div class="tcx-list"><div class="tcx-trow" style="grid-template-columns:1fr auto"><span class="bodyStrong">Bitcoin</span>{star(True,'Remove Bitcoin from watchlist')}</div><div class="tcx-trow" style="grid-template-columns:1fr auto"><span class="bodyStrong">Ethereum</span>{star(False,'Add Ethereum to watchlist')}</div></div>'''),
+'''# WatchStar
+
+The toggle that adds a coin to, or removes it from, the user's watchlist. It lives in the last column of the Markets table and on the coin screen.
+
+**Provide:** whether the coin is watched, the coin's name for the label, and a handler that returns the new state.
+
+**Anatomy**
+- A star icon, 18pt in table rows and 22pt on a coin screen, inside a 44×44 hit area (`touch-target`). The visual is small; the target is not.
+- **Off:** an outline star in `textSecondary` (7.3:1 on `surface` in light mode; marks need 3:1).
+- **On:** a filled star in `tint`: 9.7:1 in dark mode and 5.0:1 in light. It is the only gold in the row, so it reads as "mine".
+
+**Behaviour**
+- It is a toggle: `accessibilityRole="button"` with `accessibilityState.checked` (web: `aria-pressed`). The label names the action and the coin, "Add Bitcoin to watchlist", and flips to "Remove Bitcoin from watchlist" when on.
+- The change applies at once (optimistic, a light haptic) and rolls back with a toast ("Couldn't update your watchlist. Try again.") if the request fails. A toast confirms the first add only: "Added to watchlist".
+- With reduce motion, no scale pop; the fill swaps instantly.
+- Tapping the star never opens the coin: the row's tap target excludes it.
+
+**Don't**
+- Don't use the star for anything else (favourites, ratings, rewards).
+- Don't colour it green or red: gold is "mine", not a market move.
+''')
+
+# ---- NewBadge -------------------------------------------------------------------
+C['NewBadge']=(doc('Markets',210,'New badge',f'''<div class="tcx-card" style="display:flex;flex-direction:column;gap:12px">
+<div class="tcx-row"><span class="tcx-new">NEW</span><span class="caption tcx-secondary">The badge alone</span></div>
+<div class="tcx-row" style="gap:6px"><span class="bodyStrong">Echelon Prime</span><span class="tcx-new">NEW</span></div>
+<div class="tcx-row" style="gap:6px"><span class="caption tcx-secondary">PRIME</span><span class="tcx-new">NEW</span><span class="caption tcx-secondary">Listed 2h ago</span></div>
+<div class="tcx-row" style="gap:8px"><h2 class="section" style="margin:0">New listings</h2><span class="tcx-live">LIVE</span></div></div>
+<div class="caption tcx-secondary">NEW is gold on a wash. LIVE stays green: it means real-time data, NEW means a recent listing.</div>'''),
+'''# NewBadge
+
+Marks a coin listed recently. In the CEO's references it is a blue pill; here it is gold-toned, because blue is not in our palette and gold is the colour of things worth looking at.
+
+**Provide:** nothing but the coin's listing time: show the badge while the coin is under 7 days old (the threshold is a product call, see the data list in DESIGN.md).
+
+**Anatomy**
+- 14 tall, `radius-full`, a `primarySoft` wash layered over `surface`, a 1px `primaryBorder` edge, and the word NEW in `primaryLight`, 10pt bold, uppercase, 0.4 tracking. 4.6:1 in light mode and 10:1 in dark.
+- It sits after the ticker on the coin's second line, never in its own column, so it costs no row width. On a screen title it sits after the title.
+- LIVE (green fill) and NEW are the only uppercase labels besides the tab bar.
+
+**States**
+- Static. It does not pulse, and it disappears when the coin ages out.
+
+**Accessibility**
+- The badge is read as part of the row: "Echelon Prime, new, listed 2 hours ago". It is not a separate focus stop.
+- It never carries meaning alone: the "Listed" column says when.
+
+**Do**
+- Put it on a `surface`, so the contrast numbers above hold.
+
+**Don't**
+- Don't use blue or purple, and don't use a solid gold fill: ten solid gold chips in a table would out-shout the single gold fill the screen is allowed.
+''')
+
+# ---- CoinTable ------------------------------------------------------------------
+tbl_note=lambda t:f'<div class="caption tcx-secondary">{t}</div>'
+C['CoinTable']=(doc('Markets',1800,'Coin table',
+ tbl_note('Trailing column: volume (Gainers, Losers)')+coin_table(GAIN[:3],'volume','Top gainers')+
+ tbl_note('Trailing column: listing time, with the NEW badge (New listings)')+coin_table(NEWL[:3],'listed','New listings',new_all=True)+
+ tbl_note('Trailing column: the watch star (Markets, Watchlist)')+coin_table(MKT[:3],'watch','All coins')+
+ tbl_note('Loading')+table_skeleton(3)+
+ tbl_note('Error, with the last prices kept on screen')+err_banner("Prices didn't refresh","Showing prices from 14:02. Check your connection, then try again.")+coin_table(MKT[:2],'watch','All coins, cached')+
+ tbl_note('Empty: a filter with no matches')+empty_card('search','No coins match these filters','Try a different filter, or clear them to see every coin.','Clear filters')),
+'''# CoinTable
+
+A ranked, scannable list of coins. A header row, then one **RankedCoinRow** per coin. It carries Markets (All coins), Gainers, Losers, New listings and Watchlist; only the last column changes.
+
+**Provide:** the rows (rank, name, ticker, price as a formatted string, the 24h change as a signed decimal, a 7-day series, and the trailing value), the trailing kind, and the loading and error state.
+
+**Columns** (6 between columns; 393 wide: 361 for the card, 343 inside after 8 of side padding. Table rows use `space-sm` side padding, not `pad-card`, because a ranked table is the densest thing in the app)
+
+| Column | Width | Content |
+|---|---|---|
+| Rank | 12 | `caption`, `textSecondary`, tabular |
+| Coin | fills the rest | a 24 logo (`size-coin-logo`), the name (`bodyStrong`, truncates with an ellipsis), the ticker (`caption`, `textSecondary`) |
+| Price | 70 | `body`, tabular, right-aligned. Prices under $0.001 use a subscript zero count: $0.00001234 shows as "$0.0₄1234" (four zeros), so it fits 70. The full value is on the coin screen and in the accessible label |
+| 7d | 28 | a 1.5px sparkline, 20 tall |
+| 24h | 58 | a change pill: `successSoft` or `dangerSoft`, `captionStrong`, **signed** ("+1.41%", "−0.02%" with a true minus) |
+| Trailing | 50 (44 for the star) | one of **volume** ("$856.21M", `caption`), **listed** ("2h ago", `caption`, with the NEW badge after the ticker), or **watch** (the WatchStar) |
+
+- Rows are 52 tall (`size-row-table`), the header is 28. Rows are separated by a hairline `border`, inside one `surface` card with `radius-card`. The header uses `caption` in `textSecondary` (the 11 pt table-header use D-013 allows), sentence case ("Price", "7d", "24h", "Volume", "Listed", "Watch").
+- The whole row is one pressable that opens the coin. The WatchStar is its own 44×44 target inside it, so a tap on the star never opens the coin.
+- The sparkline's colour comes from the series itself (its first and last point), not from the 24h pill, because a coin can be up on the week and down on the day. With fewer than two points, leave the cell empty.
+- In a table the **sign** (+ or −) is the non-colour cue for direction. A ▲ would cost 10 pt per row. Everywhere else the ▲ or ▼ rule stands.
+
+**States**
+- **Loading:** a skeleton in the same grid (rank, logo and two lines, price, trend, pill, trailing). The header stays live. Skeleton rows keep the 52 height, so nothing jumps when data arrives.
+- **Error:** an ErrorBanner above the table says what happened and the time of the cached prices, with Retry. The last good rows stay below it.
+- **Empty:** an EmptyState inside the card with the cause and the fix: "No coins match these filters", "Clear filters". On Watchlist the empty state is different (see the screen).
+- **Partial:** if volume or the series is missing for some coins, show an en dash or leave the sparkline empty; never a 0.
+- **Live update:** a changed price tints for 400 ms and never reflows the row.
+
+**Accessibility**
+- The table is a `table`, with column headers. Each row's label is the whole sentence: "Bitcoin, $67,234.00, up 1.41 percent, in your watchlist".
+- Type: prices and changes are tabular. At the largest Dynamic Type, the 7d column is dropped before anything else wraps, and the rank column goes next.
+
+**Do**
+- Format prices by magnitude (two decimals above $1, significant digits below), with the currency symbol.
+- Keep the sort stable between refreshes; re-sort only when the user asks.
+
+**Don't**
+- Don't use colour for the volume or listed columns, and don't add a sixth column: rank, coin, price, trend, change and one trailing value is the ceiling at 393.
+- Don't render a separate card per row; rows share one card, as the ListRow does.
+''')
+
+# ---- HoldingCard is above; TransactionShortcuts ---------------------------------
+SHORT=[('list','All',None,None),('hourglass','Pending',2,'pending'),('refresh','In process',1,'pending'),('circlecheck','Successful',None,None),('circlex','Failed',1,'failed')]
+def shortcuts(counts=True,current=None):
+    out=[]
+    for ic_,lab,n,k in SHORT:
+        cnt=f'<span class="tcx-short__count tcx-short__count--{k}" aria-hidden="true">{n}</span>' if (counts and n) else ''
+        aria=f'{lab}{f", {n}" if (counts and n) else ""}'
+        out.append(f'<button class="tcx-short tcx-press"{" aria-current=\"true\"" if lab==current else ""} aria-label="{aria}">{cnt}{ic(ic_)}<span class="captionStrong">{lab}</span></button>')
+    return '<nav class="tcx-shortcuts" aria-label="Transactions by status">'+''.join(out)+'</nav>'
+C['TransactionShortcuts']=(doc('Content',330,'Transaction shortcuts',
+ section('Transactions')+shortcuts()+'<div class="caption tcx-secondary">Without counts (while they load, or when the API has none)</div>'+shortcuts(False)),
+'''# TransactionShortcuts
+
+Five status filters into the transaction history, at the end of Home: All, Pending, In process, Successful, Failed. Each opens History with that status already applied.
+
+**Provide:** the five statuses (fixed order), and optionally a count for each: the number of Pending, In process and Failed transactions.
+
+**Anatomy**
+- Five equal tiles with an 8 gap, 56 tall, `surface`, 1px `border`, `radius-tile`. An 18pt icon over a one-word label.
+- **Icons are neutral**: `textSecondary` for all five. The reference colours each icon; we don't, because colour here would mean nothing the label doesn't already say. Colour appears only where it carries meaning: a **count badge** on Pending and In process (`warning` on a `primarySoft` wash) and on Failed (`danger` on `dangerSoft`). Successful never gets a badge, since there is nothing to act on.
+- Labels are `captionStrong` (11), the one place 11 pt carries a navigation label. They are single words of up to 10 characters, and "In process" and "Successful" do not fit at 13 in a fifth of the row. They are repeated in full in the accessible label.
+- Icons: List (All), Hourglass (Pending), RefreshCw (In process), CircleCheck (Successful), CircleX (Failed).
+
+**States**
+- Default, pressed (scale 0.97), and focus. When History is open with a status applied, the matching tile in this row is not highlighted (the row is only on Home).
+- **No counts:** the badges are simply omitted. Counts are an enhancement; the row works without them.
+- **Loading:** the five tiles are drawn at once; only the badges wait.
+
+**Accessibility**
+- Each tile reads "Pending, 2". The row is a navigation landmark, "Transactions by status".
+- Touch: 56 tall by about 66 wide, over the 44 minimum.
+
+**Do**
+- Keep the order. It runs from everything, through what's waiting, to the outcomes.
+
+**Don't**
+- Don't colour the icons per status, and don't add a sixth tile; "Cancelled" is part of Failed here.
+''')
+
+# ---- ReferralCodeCard -----------------------------------------------------------
+def copyfield(txt,kind='code',copied=False,label='Copy'):
+    cls='figure tcx-code tcx-num' if kind=='code' else 'body tcx-ellipsis'
+    ico=f'<span class="tcx-up">{ic("check")}</span>' if copied else ic('copy')
+    return f'<div class="tcx-copyfield"><span class="{cls}">{txt}</span><button class="tcx-copyfield__btn tcx-press" aria-label="{"Copied" if copied else label}">{ico}</button></div>'
+def ref_code_card(copied=None):
+    return f'''<section class="tcx-card" aria-label="Your referral code" style="display:flex;flex-direction:column;gap:12px">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span class="bodyStrong">Your referral code</span><div style="width:152px">{copyfield('TX8246','code',copied=='code','Copy referral code')}</div></div>
+  <div style="display:flex;flex-direction:column;gap:6px"><span class="bodyStrong">Your referral link</span>{copyfield('tencoinx.com/ref/TX8246','link',copied=='link','Copy referral link')}</div>
+  <div class="tcx-refgrid"><button class="tcx-btn tcx-btn--primary tcx-press">{ic("share")}Share invitation</button><button class="tcx-btn tcx-btn--secondary tcx-btn--icon tcx-press" aria-label="Show QR code">{ic("qr")}</button></div>
+  <div class="tcx-targets" role="group" aria-label="Share with"><button class="tcx-target tcx-press"><span class="tcx-target__well">{ic("chat")}</span><span class="caption">WhatsApp</span></button><button class="tcx-target tcx-press"><span class="tcx-target__well">{ic("send")}</span><span class="caption">Telegram</span></button><button class="tcx-target tcx-press"><span class="tcx-target__well">{ic("sms")}</span><span class="caption">SMS</span></button><button class="tcx-target tcx-press"><span class="tcx-target__well">{ic("more")}</span><span class="caption">More</span></button></div>
+</section>'''
+C['ReferralCodeCard']=(doc('Referral',500,'Referral code card',ref_code_card()+'<div class="caption tcx-secondary">After tapping copy on the code</div>'+ref_code_card('code')),
+'''# ReferralCodeCard
+
+Everything the user needs to invite a friend, in one card: their code, their link, the one Share button, a QR code, and quick share targets. **Designed only: Refer & Earn has no backend yet (D-013).**
+
+**Provide:** the referral code and the link (both from the server), and handlers for copy, the system share sheet, the QR sheet, and each share target.
+
+**Anatomy**
+- A `surface` card (`pad-card` 12, `radius-card`), top to bottom: the code row, the link row, the action row, the share targets.
+- **Code and link** are read-only copy fields: 40 tall, `inputBg`, a 1px `borderStrong` edge, `radius-tile`. The code is `figure` with 1pt tracking so TX8246 reads as characters; the link is `body` and truncates with an ellipsis in the middle of the path, never at the host. Each has a 44×44 copy button inside the field.
+- **Share invitation** is the screen's one primary action: a gold button 48 tall with the share icon. Beside it a secondary 48×48 icon button shows the QR code in a sheet.
+- **Share targets**: WhatsApp, Telegram, SMS and More, each a 36 `surfaceLight` well with a `caption` label and a 44 minimum target. The wells use neutral lucide icons (message, send, message-square, ellipsis): brand logos and their brand colours are not part of the palette and not in lucide. The labels say which app.
+
+**States**
+- **Copied:** the copy icon becomes a check in `success`, "Copied" is announced as a status, and a light haptic fires. It reverts after 2 s. With reduce motion the swap is instant.
+- **Loading:** two skeleton fields; Share is disabled until the code exists.
+- **Error:** "We couldn't load your code. Check your connection and try again." with Retry in place of the fields.
+- **Share cancelled:** nothing happens. No toast.
+
+**Accessibility**
+- Copy buttons say what they copy: "Copy referral code", "Copy referral link". The Share button's name is its visible label. The QR button is "Show QR code".
+- The code is read character by character ("T X 8 2 4 6") via `accessibilityLabel`.
+
+**Do**
+- Share a message that names TenCoinX and carries the link; let the system sheet add the rest.
+
+**Don't**
+- Don't put the code in a share target's URL without the link's tracking path, and don't colour share targets by brand.
+- Don't show a second gold-filled button.
+''')
+
+# ---- StatStrip ------------------------------------------------------------------
+def stat_strip(vals=('12','8','₦56,400','₦12,300')):
+    cells=[('users','Friends invited'),('shieldcheck','Active referrals'),('coins','Total earned'),('hourglass','Pending')]
+    return '<section class="tcx-statstrip" aria-label="Your referrals">'+''.join(f'<div class="tcx-statstrip__cell" role="group" aria-label="{l}, {v}">{ic(i)}<span class="figure tcx-num tcx-ellipsis">{v}</span><span class="caption tcx-secondary">{l}</span></div>' for (i,l),v in zip(cells,vals))+'</section>'
+C['StatStrip']=(doc('Referral',280,'Stat strip',stat_strip()+'<div class="caption tcx-secondary">No referrals yet</div>'+stat_strip(('0','0','₦0.00','₦0.00'))),
+'''# StatStrip
+
+Four numbers in a row that summarise a programme: friends invited, active referrals, total earned and pending. Used on Refer & Earn; it is generic enough for any short set of related figures.
+
+**Provide:** four label and value pairs. Money values are strings already formatted with the currency symbol; counts are integers.
+
+**Anatomy**
+- One `surface` card, `radius-card`, four equal cells divided by hairline `border` rules. Each cell is left-aligned: a 16pt neutral icon in `textSecondary`, the value in `figure` (15, tabular), the label in `caption` in `textSecondary`, wrapping to two lines.
+- Icons are neutral. Pending is not drawn in `warning` here: it is a figure, not a status.
+- Values never wrap; they truncate only as a last resort, and the type steps down first.
+
+**States**
+- **Zero:** the real zeros, "0" and "₦0.00". An empty programme is not an error.
+- **Loading:** a skeleton block per value, labels stay.
+- **Error:** an en dash for each value and a Retry in the section above, not four separate errors.
+
+**Accessibility**
+- Each cell reads as "Total earned, 56,400 naira". The strip is a group labelled "Your referrals".
+
+**Do**
+- Keep the order from the front of the funnel (invited) to the money (earned, pending).
+
+**Don't**
+- Don't turn it into four tappable cards; if the numbers need drilling into, add a "View referrals" link below.
+''')
+
+# ---- StepFlow -------------------------------------------------------------------
+STEPS=[('Share your link','Send your code or link to a friend.'),('A friend joins','They sign up to TenCoinX with your code.'),('They trade','Their eligible buys and sells count.'),('You earn','You receive 20% of the trading fee in your referral wallet.')]
+def step_flow():
+    li=''.join(f'<li class="tcx-step"><span class="tcx-step__n bodyStrong" aria-hidden="true">{i+1}</span><div><div class="bodyStrong">{t}</div><div class="caption tcx-secondary">{d}</div></div></li>' for i,(t,d) in enumerate(STEPS))
+    return f'<section class="tcx-card" aria-label="How it works" style="display:flex;flex-direction:column;gap:12px"><div class="tcx-section"><h2 class="headline" style="margin:0">How it works</h2><a class="tcx-link bodyStrong" href="#">Referral terms{ic("chev","16")}</a></div><ol class="tcx-steps">{li}</ol></section>'
+C['StepFlow']=(doc('Referral',330,'Step flow',step_flow()),
+'''# StepFlow
+
+"How it works": an ordered sequence the user follows, so numbering is the right device here (it is a real sequence, not a list of features).
+
+**Provide:** the steps in order, each with a short title and one line of explanation, and the route for the terms.
+
+**Anatomy**
+- A `surface` card with a `headline` title and a "Referral terms" link in `primaryLight` on the right.
+- A vertical list. Each step is a 24 numbered circle (a `primarySoft` wash over `surface`, a `primaryBorder` edge, the digit in `primaryLight`, tabular) joined to the next by a 1px `borderStrong` line, then the title in `bodyStrong` and the explanation in `caption`.
+- Vertical rather than the reference's four across: at 393 a horizontal row leaves each step 70 wide, which forces the text under 11 pt or into four lines. Vertical keeps the step title at 13.
+
+**States**
+- Static. It does not animate. The commission rate in step 4 comes from the server (the example shows 20%); if it is unknown, the step reads "You earn a share of the trading fee".
+
+**Accessibility**
+- It is an ordered list (`ol`), so a screen reader says "list, 4 items" and "1 of 4". The digit circles are decorative and hidden from it, so the number is not read twice.
+
+**Do**
+- Keep each title to two or three words, a verb or a short noun phrase.
+- Show the rate and any limits ("on eligible trades") exactly as the programme terms define them.
+
+**Don't**
+- Don't number things that aren't a sequence, and don't use arrows between steps: the order is the numbering.
+''')
+
+# ---- ReferralWalletCard ---------------------------------------------------------
+def ref_wallet(amount='₦44,100.00',sub='Available to withdraw',zero=False):
+    return (f'<button class="tcx-refwallet tcx-press" aria-label="Referral wallet, {sub.lower()}, {amount}"><span class="tcx-refwallet__well">{ic("wallet")}</span><span class="tcx-refwallet__text"><span class="headline" style="display:block">Referral wallet</span><span class="caption tcx-secondary">{sub}</span></span>'
+            f'<span class="title tcx-num {"tcx-secondary" if zero else "tcx-gold"}">{amount}</span><span class="tcx-chev">{ic("chev")}</span></button>')
+C['ReferralWalletCard']=(doc('Referral',230,'Referral wallet card',ref_wallet()+'<div class="caption tcx-secondary">Nothing earned yet</div>'+ref_wallet('₦0.00','Nothing to withdraw yet',True)),
+'''# ReferralWalletCard
+
+The commission the user has earned from referrals and can take out. It is the one money figure on Refer & Earn, so it takes the screen's gold border. **Designed only: it moves money, so it needs a product spec before it is built (D-013).**
+
+**Provide:** the withdrawable balance (a decimal string), and the route to the withdrawal flow.
+
+**Anatomy**
+- `surface`, `radius-hero` (16), a 1px `primaryBorder`, and in light mode `shadow-hero`: the same framing as the HeroCard, because it plays the same role on this screen.
+- Left to right: a 36 `surfaceLight` well with a `tint` wallet icon; the title "Referral wallet" (`headline`) over "Available to withdraw" (`caption`, `textSecondary`); the amount in `title` (18, tabular) in `primaryLight`; a chevron.
+- The whole card is one pressable that opens the withdrawal flow. There is no separate Withdraw button, so the screen keeps one primary action (Share invitation).
+- It sits pinned above the tab bar on Refer & Earn, as in the reference, so the balance is always in view.
+
+**States**
+- **Zero:** "₦0.00" in `textSecondary` and "Nothing to withdraw yet". The card stays, so the user can see what they will earn; the press shows a toast, "Your referral earnings will appear here."
+- **Loading:** a skeleton for the amount. **Hidden balances:** `••••••`, like every money figure in the app.
+- **Error:** an en dash for the amount and an inline Retry. Never show 0 for an unknown balance.
+
+**Accessibility**
+- Label: "Referral wallet, available to withdraw, 44,100 naira". Role button.
+
+**Do**
+- Show the amount in the currency the user is paid in (naira here).
+
+**Don't**
+- Don't add a gold-filled Withdraw button next to Share, and don't let this card compete with another gold border on the same screen.
+''')
+
+# ---- Create account form --------------------------------------------------------
+def field(label,inp,hint=None,err=None,idn='f'):
+    h=f'<span class="caption tcx-secondary" id="{idn}-h">{hint}</span>' if hint and not err else ''
+    e=f'<span class="caption tcx-down" id="{idn}-e">{err}</span>' if err else ''
+    return f'<div class="tcx-field"><label class="bodyStrong" for="{idn}">{label}</label>{inp}{e}{h}</div>'
+def create_form(state='empty'):
+    err=state=='error'
+    name=f'<div class="tcx-inputwrap"><input class="tcx-input" id="n{state}" autocomplete="name" autocapitalize="words" placeholder="Emma Paul" {"value=\"Emma Paul\"" if err else ""}></div>'
+    email=f'<div class="tcx-inputwrap" {"data-invalid=\"true\"" if err else ""}><input class="tcx-input" id="e{state}" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" {"value=\"emma.paul@gmail\" aria-invalid=\"true\" aria-describedby=\"e"+state+"-e\"" if err else ""}></div>'
+    phone=f'<div class="tcx-inputwrap"><span class="tcx-inputwrap__prefix body tcx-num">+234</span><input class="tcx-input tcx-num" id="p{state}" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="803 123 4567" {"value=\"803 123 4567\"" if err else ""}></div>'
+    pw=f'<div class="tcx-inputwrap"><input class="tcx-input" id="w{state}" type="password" autocomplete="new-password" {"value=\"passw0rd!!\"" if err else ""} aria-describedby="w{state}-h"><button class="tcx-inputwrap__end bodyStrong tcx-press" aria-label="Show password">Show</button></div>'
+    return f'''<form class="tcx-form" aria-label="Create account" onsubmit="return false">
+{field('Full name',name,'Use the name on your ID. You will need it to verify your identity.',idn='n'+state)}
+{field('Email',email,None,'Enter a full email address, like emma@example.com.' if err else None,idn='e'+state)}
+{field('Phone number',phone,'We will text a code to confirm it.',idn='p'+state)}
+{field('Password',pw,'Use 8 or more characters.',idn='w'+state)}
+<button class="tcx-btn tcx-btn--primary tcx-btn--block tcx-press" style="margin-top:4px">Create account</button>
+<p class="caption tcx-legal" style="margin:0">By creating an account you agree to the <a class="tcx-link-inline" href="#">Terms</a> and the <a class="tcx-link-inline" href="#">Privacy policy</a>.</p>
+</form>'''
+C['CreateAccountForm']=(doc('Input',1000,'Create account form','<div class="caption tcx-secondary">Empty</div>'+create_form('empty')+'<div class="caption tcx-secondary" style="margin-top:12px">With an error: the input keeps what was typed</div>'+create_form('error')),
+'''# CreateAccountForm
+
+The sign-up form, compact: **one Full name field**, then Email, Phone number and Password (D-013). It exists to show the full-name rule in context: every form in the app that asks who someone is asks for one "Full name", never first name and last name.
+
+**Provide:** the four values, validation messages from the server, and the submit handler. The API takes one `fullName`. Where a provider (KYC, a bank, a card issuer) needs a first and last name, the backend derives them from the full name; the app never splits it.
+
+**Anatomy**
+- Fields in order: **Full name**, Email, Phone number (a fixed "+234" prefix well, then the number), Password (with a Show/Hide control). Each is the Input pattern: a visible label above in `bodyStrong`, 48 tall, `inputBg`, 1px `borderStrong`, `radius-tile`. Gaps are 12 between fields (`space-md`) and 4 between a label, its field and its hint.
+- Hints sit under the field in `caption` and `textSecondary`: "Use the name on your ID. You will need it to verify your identity." Hints are replaced by the error when there is one.
+- One primary button, "Create account", full width, then the legal line in `caption`, centred.
+- Keyboards and autofill: Full name `autoComplete="name"` with word capitalisation; Email `email-address`; Phone `phone-pad`; Password `newPassword` with the secure toggle.
+
+**States**
+- **Focus:** a 1.5px `tint` border on the field. **Filled:** value in `text`.
+- **Error:** a `danger` border and a `caption` message in `danger` that names the cause and the fix: "Enter a full email address, like emma@example.com." The field keeps what was typed. Validate on blur and again on submit; never block typing.
+- **Submitting:** the button shows its inline spinner at the same width, and the form is read-only.
+- **Server error:** a banner above the form, for what no single field explains ("We couldn't create your account. Check your connection and try again.").
+
+**Accessibility**
+- Every field has a real label, linked to its input. Errors are linked with `aria-describedby` and announced. The Show control has the label "Show password" and toggles to "Hide password".
+
+**Do**
+- Ask once: "Full name". Show the same full name back in the Home greeting.
+
+**Don't**
+- Don't ask for first name and last name, middle name, or a title as separate fields, and don't rely on the placeholder as the label.
+- Don't put a tab bar on this screen: the user is not signed in.
+''')
+# ====================================================================================
+# Screens: 393 pt phone compositions from the components above
+# ====================================================================================
+def phone(body,tab='Home',bar=True,min_h=852,label='Screen'):
+    foot=tabbar(tab) if bar else '<div style="height:28px"></div>'
+    return (f'<div class="tcx-phone" style="min-height:{min_h}px" role="group" aria-label="{label}">'
+            f'<div class="tcx-status" aria-hidden="true"><span>9:41</span><i class="tcx-status__batt"></i></div><div class="tcx-phone__body">{body}</div>{foot}</div>')
+def screens(items):
+    """items: (body, tab, theme, caption, kwargs). Each phone sits in its own data-theme panel with a Dark or Light label."""
+    out=[]
+    for body,tab,theme,cap,kw in items:
+        label=theme.title()+(f': {cap}' if cap else '')
+        out.append(f'<div class="tcx-themed tcx-themed--screen" data-theme="{theme}"><div class="caption tcx-secondary tcx-themelabel">{label}</div>{uniq(phone(body,tab,label=label,**kw))}</div>')
+    return '<div class="tcx-screens">'+''.join(out)+'</div>'
+def screenbar(title,sub=None,back=True,end='',star_=False,badge=''):
+    b=f'<button class="tcx-iconbtn tcx-press" aria-label="Back">{ic("back")}</button>' if back else ''
+    st=f'<span class="tcx-gold" style="display:grid">{ic("star","24")}</span>' if star_ else ''
+    s=f'<div class="caption tcx-secondary">{sub}</div>' if sub else ''
+    return f'<header class="tcx-screenbar">{b}{st}<div class="tcx-screenbar__text"><div class="tcx-row" style="gap:8px;flex-wrap:nowrap"><h1 class="title" style="margin:0">{title}</h1>{badge}</div>{s}</div>{end}</header>'
+def ibtn(icon,label): return f'<button class="tcx-iconbtn tcx-press" aria-label="{label}">{ic(icon)}</button>'
+GAP='<div class="tcx-gap-section"></div>'
+
+# ---- Home -----------------------------------------------------------------------
+def home_body(hidden=False,state='verified'):
+    cards=''.join(market_card(*m) for m in M)
+    hold=''.join(holding_card(*w,hidden=hidden) for w in W)
+    return (header(state)+hero(hidden)+tiles_html()+notice()+GAP+section('Market',True)+f'<div class="tcx-scroller">{cards}</div>'
+            +GAP+section('My wallet')+f'<div class="tcx-scroller">{hold}</div>'+promo()+GAP+section('Transactions')+shortcuts(True))
+home=screens([(home_body(),'Home','dark',None,{}),(home_body(),'Home','light',None,{}),(home_body(True,'review'),'Home','dark','balances hidden, identity check under review',{})])
+C['HomeScreen']=(doc('Screens',1400,'Home screen',home,wide=True,themed=False),
+'''# HomeScreen
+
+The home tab, composed from the system's components. Updated for D-013: the full-name header, the crypto and fiat split in the hero, five action tiles, and the transaction-status shortcuts at the end. The second phone shows the same screen with balances hidden and the identity check under review.
+
+**Primary action:** Buy, the first tile. The Pay disc in the tab bar is the second gold element and is part of the navigation.
+
+**Provide (from the API):** the profile (full name, username, KYC state), the unread count, the total and the crypto and fiat split with 24h changes, a balance history series, the fiat balance in naira and its dollar equivalent, market prices, the user's wallets, and (optional) the count of pending, in-process and failed transactions.
+
+- Order, top to bottom: Header, HeroCard, ActionTile row (Buy, Sell, Send, Receive, Convert), NoticeCard, Market (SectionHeader, three CoinCards), My wallet (SectionHeader, three HoldingCards), PromoCard, Transactions (SectionHeader, TransactionShortcuts), then TabBar.
+- 16 screen padding, 10 between stacked blocks (`gap-stack`), 20 above each section header (`gap-section`).
+- One orchestrated moment: the hero sparkline draws in, then its end dot pulses once. Nothing else animates on load.
+- Every state is designed: skeletons on first load, cached data under an ErrorBanner on failure, the offline banner, and hidden balances across every figure. If the user has no transactions yet, the Transactions section is omitted.
+- Convert has no backend flow yet (D-013): the tile is drawn, and until the flow exists it is disabled with a toast.
+- Figures are the references' own example numbers; the app shows live data and never ships placeholder numbers.
+''')
+
+# ---- Markets --------------------------------------------------------------------
+def mk_stats(kind='data'):
+    if kind=='skeleton': return f'<div class="tcx-scroller">{stat_skel()*3}</div>'
+    return f'<div class="tcx-scroller">{"".join(stat_card(*s) for s in STATS)}</div>'
+def mk_movers(kind='data'):
+    if kind=='skeleton':
+        sk='<div class="tcx-coin" aria-hidden="true"><div class="tcx-row" style="gap:6px;flex-wrap:nowrap"><div class="tcx-skel" style="width:24px;height:24px;border-radius:999px"></div><div><div class="tcx-skel" style="width:40px;height:12px"></div><div class="tcx-skel" style="width:28px;height:10px;margin-top:4px"></div></div></div><div class="tcx-skel" style="width:70px;height:15px"></div><div class="tcx-skel" style="height:22px"></div></div>'
+        return f'<div class="tcx-scroller">{sk*3}</div>'
+    return f'<div class="tcx-scroller">{"".join(mover_card(*m) for m in MOVERS)}</div>'
+filter_btn=f'<button class="tcx-iconbtn tcx-press" style="width:32px;height:32px;margin:-6px 0" aria-label="Sort and filter">{ic("filter","16")}</button>'
+def markets_body(kind='data'):
+    top=screenbar('Markets','Track the global crypto market',back=False,end=ibtn('search','Search coins'))
+    all_end=f'<div class="tcx-row" style="gap:12px;flex-wrap:nowrap"><a class="tcx-link bodyStrong" href="#">View all{ic("chev","16")}</a>{filter_btn}</div>'
+    if kind=='skeleton':
+        return (top+chips()+mk_stats('skeleton')+GAP+section('Top gainers',end='<span></span>')+mk_movers('skeleton')+GAP+section('All coins',end='<span></span>')+table_skeleton(6))
+    banner=err_banner("Prices didn't refresh","Showing prices from 14:02. Check your connection, then try again.") if kind=='error' else ''
+    return (top+chips()+banner+mk_stats()+GAP+section('Top gainers')+mk_movers()+GAP+section('All coins',end=all_end)+coin_table(MKT,'watch','All coins'))
+markets=screens([(markets_body(),'Market','dark',None,{}),(markets_body(),'Market','light',None,{}),(markets_body('skeleton'),'Market','dark','loading, skeletons in the exact layout',{}),(markets_body('error'),'Market','dark','error, the last prices stay on screen',{})])
+C['MarketsScreen']=(doc('Screens',1300,'Markets screen',markets,wide=True,themed=False),
+'''# MarketsScreen
+
+The Market tab: the market at a glance, the day's biggest movers, and every coin in one scannable table. Shown in three states: the default, loading, and a failed refresh with the last prices kept.
+
+**Primary action:** open a coin (every row is one tap). The one gold fill on screen is the active filter chip's wash and the Pay disc; the screen has no button because its job is to find a coin.
+
+**Components:** ScreenBar (title and subtitle, a search button), FilterChip row (All coins, Gainers, Losers, New, Watchlist), three MarketStatCards, a SectionHeader and three CoinCards (mover variant) for Top gainers, a SectionHeader with a sort-and-filter button, the CoinTable (trailing: watch star), and the TabBar with Market active.
+
+**Behaviour**
+- The chips filter the all-coins table in place. "View all" next to Top gainers opens the Gainers screen, which has its own period selector and the volume column.
+- The sort-and-filter button (36 drawn, 44 hit) opens a sheet with sort (market cap, price, 24h change, volume) and a price range. The sheet is not drawn here.
+- Watching a coin from the table is optimistic and rolls back with a toast.
+
+**States**
+- **Loading:** skeletons in the exact layout: chips stay live, three stat skeletons, three mover skeletons, six table rows.
+- **Error:** a `dangerSoft` ErrorBanner above the stats ("Prices didn't refresh. Showing prices from 14:02."), the cached data below, Retry in the banner.
+- **Empty:** a chip with no results (for example Watchlist with nothing watched) shows the table's EmptyState: "No coins match these filters" and "Clear filters". See CoinTable.
+- **Offline:** the slim offline banner under the title; the table shows the last prices.
+
+**Data each screen needs (backend gaps to check)**
+- Market cap, 24h volume and BTC dominance, each with a 24h change and a short series.
+- Per coin: price, 24h change, 24h volume, market cap rank, and a 7-day series (about 14 to 28 points).
+- The top gainers by 24h change (the same list as the Gainers screen, first three).
+- The user's watchlist (coin ids) and an endpoint to add and remove.
+- A way to search and to sort server-side.
+''')
+
+# ---- Gainers and Losers ---------------------------------------------------------
+def movers_body(title,sub,rows,aria):
+    return (screenbar(title,sub,end=ibtn('search','Search coins'))+seg(PERIODS,'24h')+coin_table(rows,'volume',aria))
+GB=movers_body('Gainers','Top performing coins',GAIN,'Top gainers, last 24 hours')
+LB=movers_body('Losers','Worst performing coins',LOSE,'Biggest losers, last 24 hours')
+gl=screens([(GB,'Market','dark','Gainers',{}),(GB,'Market','light','Gainers',{}),(LB,'Market','dark','Losers',{}),(LB,'Market','light','Losers',{})])
+C['GainersLosersScreen']=(doc('Screens',1020,'Gainers and losers screen',gl,wide=True,themed=False),
+'''# GainersLosersScreen
+
+The best and worst movers over a chosen period, side by side. One layout, two lists: only the sort and the sign change.
+
+**Primary action:** open a coin (every row is one tap). No button: the job is to compare.
+
+**Components:** ScreenBar (back, title, one-line subtitle, search), SegmentedControl (24h, 7d, 30d, 1y), the CoinTable (trailing: volume), and the TabBar with Market active.
+
+**Behaviour**
+- The period re-queries the same list. The list keeps its position at the top; the control stays live while the table shows skeleton rows.
+- Gainers sort by change descending, Losers ascending. Ten rows, then a "Show more" row for the next ten.
+- The Losers screen is not red. Only the change pills and sparklines are, because they are market moves; the control, the title and the chrome are the same as Gainers.
+- The sign (+ or −) is the direction cue in the table, with the pill colour as reinforcement.
+
+**States**
+- **Loading:** table skeleton (CoinTable), control live.
+- **Error:** the ErrorBanner above the table, cached rows kept.
+- **Empty:** unlikely for a period; if the API returns none: "No data for this period yet. Try 24h."
+- **Stale period:** if a period fails, keep the previous period's rows dimmed to 60% and show the banner.
+
+**Data each screen needs**
+- Per coin and per period (24h, 7d, 30d, 1y): the percentage change, so the list can be sorted server-side.
+- 24h volume per coin (shown for the selected period if the API can supply period volume; otherwise 24h volume, labelled).
+- Price, name, ticker, logo, and a 7-day series.
+- Paging (cursor or offset), because lists beyond ten are common.
+''')
+
+# ---- New listings ---------------------------------------------------------------
+foot_all=f'<button class="tcx-table__foot bodyStrong tcx-press" style="width:100%"><span>View all new listings</span>{ic("chev")}</button>'
+nl_main=screenbar('New listings','Recently listed coins',end=ibtn('search','Search coins'))+seg(PERIODS,'24h')+coin_table(NEWL,'listed','New listings, last 24 hours',new_all=True,foot=foot_all)
+nl_empty=(screenbar('New listings','Recently listed coins',end=ibtn('search','Search coins'))+seg(PERIODS,'24h')
+  +empty_card('spark','No new listings in the last 24 hours','New coins show up here as soon as they are listed. Try a longer period.','Show 7 days'))
+nl=screens([(nl_main,'Market','dark',None,{}),(nl_main,'Market','light',None,{}),(nl_empty,'Market','dark','empty, nothing listed in this period',{'min_h':700})])
+C['NewListingsScreen']=(doc('Screens',1020,'New listings screen',nl,wide=True,themed=False),
+'''# NewListingsScreen
+
+Coins listed recently, newest first. Each row says how long ago the coin was listed and carries the gold NEW badge.
+
+**Primary action:** "View all new listings", the full-width row at the end of the table. Opening a coin is the row tap.
+
+**Components:** ScreenBar, SegmentedControl (24h, 7d, 30d, 1y), CoinTable (trailing: listed, NewBadge after each ticker), the "View all new listings" row, and the TabBar with Market active.
+
+**Behaviour**
+- The segmented control picks how far back to look. "Listed" is relative ("2h ago", "3d ago") and its accessible label gives the date.
+- The list is sorted by listing time, newest first, not by change. The change pill still shows the move since listing.
+- The NEW badge shows for coins under the NewBadge threshold; the "Listed" column stays for all rows.
+
+**States**
+- **Loading:** table skeleton, control live.
+- **Error:** ErrorBanner above the cached table.
+- **Empty** (second phone): an EmptyState saying what is missing and the action that fills it: "No new listings in the last 24 hours" with "Show 7 days", which sets the control and reloads.
+
+**Data each screen needs**
+- A listing timestamp (UTC) per coin, and a query for coins listed since a date. **This is likely missing today**: the backend may not record when a coin was added.
+- Price, change since listing or over 24h, name, ticker, logo, and a 7-day series (a new coin may have fewer than 7 days: draw what exists).
+''')
+
+# ---- Watchlist ------------------------------------------------------------------
+def action_bar(label,end_icon,icon=None,gold=True,aria=None):
+    lead=f'<span class="tcx-secondary" style="display:grid">{ic(icon)}</span>' if icon else ''
+    return (f'<button class="tcx-card tcx-press" style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding-top:0;padding-bottom:0;width:100%;text-align:left" aria-label="{aria or label}">'
+            f'<span class="tcx-row" style="gap:8px;flex-wrap:nowrap">{lead}<span class="bodyStrong {"tcx-gold" if gold else ""}">{label}</span></span><span class="{"tcx-gold" if gold else "tcx-secondary"}" style="display:grid">{ic(end_icon)}</span></button>')
+wl_bar=screenbar('Watchlist',None,back=False,star_=True,end=ibtn('pencil','Edit watchlist'))
+wl_tabs=lambda a:seg(['My watchlist','Recently viewed'],a,'tab','Watchlist')
+wl_my=wl_bar+wl_tabs('My watchlist')+coin_table(WATCH,'watch','My watchlist')+action_bar('Add coins to watchlist','plus')
+wl_recent=wl_bar+wl_tabs('Recently viewed')+coin_table(RECENT,'watch','Recently viewed')+action_bar('Clear recent views','trash','history',gold=False)
+wl_empty=(wl_bar+wl_tabs('My watchlist')+empty_card('star','No coins on your watchlist yet','Tap the star on any coin to follow its price here.','Add coins to watchlist'))
+wl=screens([(wl_my,'Market','dark','My watchlist',{}),(wl_my,'Market','light','My watchlist',{}),(wl_recent,'Market','dark','Recently viewed',{}),(wl_empty,'Market','dark','empty watchlist',{'min_h':700})])
+C['WatchlistScreen']=(doc('Screens',1000,'Watchlist screen',wl,wide=True,themed=False),
+'''# WatchlistScreen
+
+The coins the user follows, plus the ones they looked at recently. Two tabs, shown side by side, and the empty watchlist.
+
+**Primary action:** "Add coins to watchlist" on My watchlist, the one gold action on that tab (gold text on a card, with a plus). On Recently viewed the only action is the quiet "Clear recent views".
+
+**Components:** ScreenBar (a gold star, the title "Watchlist", an Edit button), SegmentedControl (tabs: My watchlist, Recently viewed), CoinTable (trailing: watch), the action bar, and the TabBar with Market active.
+
+**Behaviour**
+- **My watchlist** lists watched coins in the user's order. Edit lets the user remove and reorder them; the stars are on. Removing a coin with its star removes the row with a 150 ms fade and an "Undo" toast.
+- **Recently viewed** lists the coins opened lately, newest first, with their star state, so adding one is a single tap. It keeps the last 20.
+- **Add coins to watchlist** opens a searchable picker (a sheet). **Clear recent views** clears the list after one tap and shows a toast with Undo: "Recent views cleared". It is not a confirmation dialog, because it is reversible and low-stakes.
+
+**States**
+- **Empty watchlist** (third phone): an EmptyState with a star ring, "No coins on your watchlist yet", "Tap the star on any coin to follow its price here." and the primary action "Add coins to watchlist".
+- **Empty recently viewed:** "Nothing viewed yet. Coins you open show up here."; no Clear action.
+- **Loading:** table skeleton in the same grid (CoinTable), tabs live. **Error:** ErrorBanner above the cached rows.
+- **Offline:** the cached watchlist stays; add and remove are queued or disabled with the reason.
+
+**Data each screen needs**
+- **Watchlist storage:** a per-user list of coin ids with order, and endpoints to read, add, remove and reorder. **Likely missing**: there may be nothing on the backend, so the guide's first build can keep it on-device and sync later; that decision is the CTO's.
+- **Recently viewed:** a per-user, capped list of coin ids with the last-viewed time. It can live on the device. It should be cleared on logout.
+- Price, 24h change, name, ticker, logo and a 7-day series per coin.
+''')
+
+# ---- Refer & Earn ---------------------------------------------------------------
+refer_intro='<p class="body tcx-secondary" style="margin:0">Invite friends to TenCoinX and earn a share of the trading fees on every eligible trade.</p>'
+def refer_body(empty=False):
+    vals=('0','0','₦0.00','₦0.00') if empty else ('12','8','₦56,400','₦12,300')
+    wal=ref_wallet('₦0.00','Nothing to withdraw yet',True) if empty else ref_wallet()
+    return (screenbar('Refer & earn',None,end=ibtn('alert','How referral earnings work'))+refer_intro+ref_code_card()+stat_strip(vals)+step_flow()+wal)
+re_=screens([(refer_body(),None,'dark',None,{'min_h':900}),(refer_body(),None,'light',None,{'min_h':900}),(refer_body(True),None,'dark','no referrals yet',{'min_h':900})])
+C['ReferEarnScreen']=(doc('Screens',1150,'Refer and earn screen',re_,wide=True,themed=False),
+'''# ReferEarnScreen
+
+Invite friends and earn a share of their trading fees. **Designed only: Refer & Earn has no backend yet (D-013).** Commission, a referral wallet and payouts move money, so it needs a product spec (rate, eligibility, payout rules, abuse limits) before it is built. The CTO has accepted the screen as a design, not as work to build.
+
+**Primary action:** "Share invitation", the one gold-filled button on the screen.
+
+**Components:** ScreenBar (back, title, an info button for the programme terms), a one-sentence intro, ReferralCodeCard, StatStrip, StepFlow, ReferralWalletCard (the gold-bordered one figure, pinned at the end), and the TabBar. This is a pushed screen reached from Profile and a Home banner, so no tab is active.
+
+**Behaviour**
+- Copy a code or link: the icon becomes a check and "Copied" is announced.
+- Share opens the system share sheet with a message naming TenCoinX and the link. The QR button opens a sheet with the code as a QR image.
+- The wallet card opens the withdrawal flow (not built).
+
+**States**
+- **No referrals yet** (second phone): real zeros and "Nothing to withdraw yet". The code is still there, so the first invite is one tap away.
+- **Loading:** skeleton fields and strip; Share disabled. **Error:** an ErrorBanner replaces the code card with Retry; the rest stays.
+- **Offline:** the code and link still copy from cache; Share works; stats show the cached numbers.
+- **Programme paused or the user not eligible (KYC):** a NoticeCard above the code says why, and Share is disabled with that reason.
+
+**Data each screen needs** (none of this exists today)
+- A referral code per user, a link, and the commission rate for that user.
+- Referral counts: friends invited (sign-ups from the code), active referrals (those who have traded), total earned, and pending (earned, not yet released).
+- A referral wallet: a balance, the withdrawal flow, and the ledger entries behind it (**money: needs a CTO and product decision, and a ledger design**).
+- Attribution at sign-up (the code is captured), and fraud and self-referral rules.
+- Programme terms content.
+''')
+
+# ---- Create account -------------------------------------------------------------
+ca_top=lambda:screenbar('Create your account','It takes about two minutes.',end='')+''
+ca=screens([(ca_top()+create_form('empty'),None,'dark',None,{'bar':False}),(ca_top()+create_form('empty'),None,'light',None,{'bar':False}),(ca_top()+create_form('error'),None,'dark','with an error, the input keeps what was typed',{'bar':False})])
+C['CreateAccountScreen']=(doc('Screens',900,'Create account screen',ca,wide=True,themed=False),
+'''# CreateAccountScreen
+
+The first screen a new customer sees after the welcome pages. It shows the full-name rule in place (D-013): one "Full name" field, then Email, Phone number and Password.
+
+**Primary action:** "Create account".
+
+**Components:** ScreenBar (back, title and a one-line subtitle), CreateAccountForm, the legal line. **There is no tab bar on this screen**: the user is not signed in, so there is nowhere to navigate to. It is the one screen in this set that leaves it out.
+
+**Behaviour**
+- Full name takes one field, with word capitalisation. The Home greeting later shows exactly what was typed here ("Emma Paul"), and the `@username` is generated by the server.
+- Validate on blur and on submit; never block typing. The button is enabled as soon as all four fields have a value, and its press reports every problem at once.
+- After success the user lands on the phone-code step; the full name is never re-asked.
+
+**States:** empty (first phone), with errors (second phone, the email is malformed and keeps its text), submitting (the button shows its spinner), and a server banner for failures no field explains.
+
+**Data each screen needs**
+- A sign-up payload with `fullName`, email, phone number, and password. **This is the contract change in D-013** (`first_name` and `last_name` become one full-name field); the backend derives a first and last name from it for providers that need them.
+- A uniqueness check for email and phone, returned as field errors.
+- Password rules from the server, so the hint stays in step with them.
+''')
+
+# ---- Cover: the same artwork in both themes -----------------------------------------
+_cv=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'cover.src.html')).read()
+_style=re.search(r'<style>(.*?)</style>',_cv,re.S).group(1).replace('html, body { margin:0; height:100%; }','html, body { margin:0; }').replace('overflow:hidden; }','}').replace('.cover {','.cover { background:var(--background);').replace('body { background','body.x { background')
+_cover=re.search(r'<div class="cover">.*</div>\n</body>',_cv,re.S).group(0).replace('\n</body>','')
+_cover=''.join(f'<section data-theme="{t}" style="background:var(--background);color:var(--text)">{uniq(_cover)}</section>' for t in ('dark','light'))
+COVER=f'''<!-- @dsCard height=576 -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TENCOINX</title>
+<style>{_style}</style>
+</head>
+<body>
+{_cover}
+</body>
+</html>
+'''
+os.makedirs(f'{P}/components/Cover',exist_ok=True)
+open(f'{P}/components/Cover/preview.html','w').write(COVER)
+
+# ---- Write everything -----------------------------------------------------------
+for name,(pv,rd) in C.items():
+    os.makedirs(f'{P}/components/{name}',exist_ok=True)
+    open(f'{P}/components/{name}/preview.html','w').write(pv)
+    open(f'{P}/components/{name}/README.md','w').write(rd)
+print(len(C),'components')

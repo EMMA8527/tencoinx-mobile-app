@@ -1,13 +1,17 @@
 import { Redirect, Tabs } from "expo-router";
-import { Home, CreditCard, Coins, TrendingUp } from "lucide-react-native";
+import { Home, CreditCard, ChartPie, ChartNoAxesCombined } from "lucide-react-native";
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { PayTabButton } from "@/components/ui/PayTabButton";
+import { typography } from "@/constants/typography";
 
 export default function TabLayout() {
   const { colors } = useTheme();
   const { isLoading, isAuthenticated, hasLoggedInBefore } = useAuth();
+  const insets = useSafeAreaInsets();
 
   if (isLoading) {
     return null;
@@ -22,12 +26,18 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
+        tabBarActiveTintColor: colors.tabIconSelected,
+        tabBarInactiveTintColor: colors.tabIconDefault,
         tabBarStyle: {
           backgroundColor: colors.background,
           borderTopColor: colors.border,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          height: 72 + insets.bottom,
+          paddingTop: 8,
+          paddingBottom: insets.bottom + 8,
         },
+        // Uppercase 11 pt labels, as in the reference (HOME, CARD, PAY, ASSETS, MARKET)
+        tabBarLabelStyle: { ...typography.tab, textTransform: "uppercase" },
         headerShown: false,
       }}
     >
@@ -35,64 +45,37 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Home",
-          tabBarIcon: ({ color, size }) => <Home size={size} color={color} />,
+          tabBarIcon: ({ color }) => <Home size={24} color={color} strokeWidth={1.75} />,
         }}
       />
       <Tabs.Screen
         name="cards"
         options={{
-          title: "Cards",
-          tabBarIcon: ({ color, size }) => (
-            <CreditCard size={size} color={color} />
-          ),
+          title: "Card",
+          tabBarIcon: ({ color }) => <CreditCard size={24} color={color} strokeWidth={1.75} />,
         }}
       />
       <Tabs.Screen
         name="pay"
         options={{
           title: "Pay",
-          tabBarIcon: ({ focused }) => (
-            <View
-              style={[styles.payButton, { backgroundColor: colors.primary }]}
-            >
-              <Text style={styles.payText}>Pay</Text>
-            </View>
-          ),
-          tabBarLabel: () => null,
+          tabBarButton: (props) => <PayTabButton {...props} />,
         }}
       />
       <Tabs.Screen
         name="assets"
         options={{
           title: "Assets",
-          tabBarIcon: ({ color, size }) => <Coins size={size} color={color} />,
+          tabBarIcon: ({ color }) => <ChartPie size={24} color={color} strokeWidth={1.75} />,
         }}
       />
       <Tabs.Screen
         name="markets"
         options={{
-          title: "Markets",
-          tabBarIcon: ({ color, size }) => (
-            <TrendingUp size={size} color={color} />
-          ),
+          title: "Market",
+          tabBarIcon: ({ color }) => <ChartNoAxesCombined size={24} color={color} strokeWidth={1.75} />,
         }}
       />
     </Tabs>
   );
 }
-
-const styles = StyleSheet.create({
-  payButton: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  payText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "700" as const,
-  },
-});

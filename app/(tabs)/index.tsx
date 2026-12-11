@@ -1,867 +1,434 @@
-import React, {
-  useCallback,
-  useMemo,
-  useRef,
-  useEffect,
-  useState,
-} from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Animated,
-  Modal,
-  RefreshControl,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { RefreshControl, StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
-import { Image } from "expo-image";
-import {
-  Eye,
-  EyeOff,
-  Bell,
-  Send,
-  Download,
-  Plus,
-  Minus,
-  ArrowRightLeft,
-  ChevronRight,
-  Shield,
-  CheckCircle2,
-  User,
-  Sun,
-  Moon,
-  FileText,
-  CheckCircle,
-  Clock,
-  XCircle,
-} from "lucide-react-native";
 import * as Haptics from "expo-haptics";
-import { LinearGradient } from "expo-linear-gradient";
+import { showMessage } from "react-native-flash-message";
+import {
+  ArrowRightLeft,
+  Download,
+  Minus,
+  Plus,
+  Send,
+  Shield,
+  Wallet,
+  Wrench,
+} from "lucide-react-native";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { formatUserName } from "@/utils";
 import { useApi } from "@/contexts/ApiContext";
 import { useRemoteConfig } from "@/contexts/RemoteConfigContext";
 import { useNotifications } from "@/contexts/NotificationContext";
-import { Wrench } from "lucide-react-native";
-import { indexTabHomeStyles } from "@/styles/home/index-tab.styles";
-import { MockTransaction, statusConfig, TxStatus } from "@/types/general";
-import { CryptoWalletAsset } from "@/types/crypto";
+import { useOffline } from "@/hooks/useOffline";
+import { formatUserName } from "@/utils";
 import { CryptoLogo } from "@/utils/crypto";
-import CryptoTransactions from "@/components/crypto/crypto-transactions";
-import { CryptoTransactionResponseItem, DEFAULT_TRANSACTION_ANALYTICS } from "@/types/transactions.types";
-import MiniChart from "@/components/crypto/MiniChart";
-import { useCryptoApi } from "@/contexts/app/CryptoApiContext";
+import {
+  formatCoinPrice,
+  formatHolding,
+  formatUsdValue,
+  holdingsChange24h,
+  portfolioChange24h,
+  readTickerChanges,
+  trendSeries,
+  type Holding,
+  type TickerChanges,
+} from "@/utils/portfolio";
+import { layout } from "@/constants/layout";
+import { ActionTile } from "@/components/ui/ActionTile";
+import { Card } from "@/components/ui/Card";
+import { CoinCard } from "@/components/ui/CoinCard";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { ErrorBanner } from "@/components/ui/ErrorBanner";
+import { NoticeCard } from "@/components/ui/NoticeCard";
+import { Screen } from "@/components/ui/Screen";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Text } from "@/components/ui/Text";
+import { HeroBalanceCard } from "@/components/home/HeroBalanceCard";
+import { HomeHeader, type KycState } from "@/components/home/HomeHeader";
+import { PromoCard } from "@/components/home/PromoCard";
+import { VerificationReminderModal } from "@/components/home/VerificationReminderModal";
+
+/** Space under the content for the raised Pay button, which overhangs the tab bar. */
+const BOTTOM_INSET = layout.payButtonRaise + 24;
+/** Coin cards per row on Home: three equal cards, no horizontal scroll. */
+const CARDS_PER_ROW = 3;
+const CARD_SLOTS = [0, 1, 2] as const;
+
+interface MarketTickerRow {
+  symbol?: string;
+  baseCoin?: string;
+  name?: string;
+  logo?: string;
+  price?: unknown;
+  formattedPrice?: string;
+  change24h?: unknown;
+  percent_change_24h?: unknown;
+  percent_change_1h?: unknown;
+  percent_change_7d?: unknown;
+}
+
+type ActionKey = "buy" | "sell" | "send" | "receive" | "convert";
 
 export default function HomeScreen() {
-
-  const {
-    colors,
-    mode,
-    balanceVisible,
-    toggleBalanceVisible,
-    currency,
-    formatUsd,
-    toggleTheme,
-  } = useTheme();
-
-  const {
-    getToken,
-    userProfile,
-    isVerified,
-    isAuthenticated,
-    isLoading: appLoading,
-  } = useAuth();
-
-  const [showVerificationReminder, setShowVerificationReminder] = useState<boolean>(false);
-  const { overview, marketData, refetchOverview } = useApi();
-
-  const walletAssets: CryptoWalletAsset[] = overview?.crypto?.assets ?? [];
-  const cryptoBalanceInUsd = Number(overview?.crypto?.balanceInUsd) || 0;
-  const fiatBalanceInUsd = Number(overview?.wallet?.balanceInUsd) || 0;
-  const totalPortfolioUsd = Number(overview?.total?.balanceInUsd) || 0;
-
-  const marketCoins = useMemo(() => (Array.isArray(marketData) ? marketData.slice(0, 7) : []), [marketData]);
-
+  const router = useRouter();
+  const { colors, balanceVisible, toggleBalanceVisible, toggleTheme } = useTheme();
+  const { userProfile, isVerified, verification, isAuthenticated, isLoading: appLoading } = useAuth();
+  const { overview, overviewLoading, overviewError, refetchOverview, marketData, marketLoading, marketRefetch } = useApi();
   const { platformStatus } = useRemoteConfig();
-
   const { unreadCount } = useNotifications();
-  const { cryptoTransactionsQuery } = useCryptoApi();
-  const [cryptoTransactionData, setCryptoTransactionData] = useState<CryptoTransactionResponseItem[]>([]);
-  const [cryptoTransactionLoading, setCryptoTransactionLoading] = useState<boolean>(false);
 
-  const fetchCryptoTransactions = useCallback(async () => {
-    setCryptoTransactionLoading(true);
-    try {
-      const res = await cryptoTransactionsQuery();
-      setCryptoTransactionData(res?.items || []);
-    } catch (e) {
-      console.error("Failed to fetch crypto transactions:", e);
-    } finally {
-      setCryptoTransactionLoading(false);
-    }
-  }, [cryptoTransactionsQuery]);
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      fetchCryptoTransactions();
-    }
-  }, [isAuthenticated, fetchCryptoTransactions]);
-
+  const hidden = !balanceVisible;
+  const offline = useOffline(overviewError);
   const [refreshing, setRefreshing] = useState(false);
+  const [showVerificationReminder, setShowVerificationReminder] = useState(false);
 
-  const onRefresh = useCallback(async () => {
+  const kyc: KycState = isVerified ? "verified" : verification?.status === "pending" ? "pending" : "unverified";
+  // D-013: the header shows the full name, with the @username under it. The backend still sends first and last
+  // names until the full-name change lands; formatUserName joins them.
+  const fullName = formatUserName(userProfile) || userProfile?.username || "TenCoinX user";
+  const username = userProfile?.username?.trim() || null;
+
+  // Verification prompt: members who have not submitted anything yet; not while a review is running
+  useEffect(() => {
+    if (kyc !== "unverified") {
+      setShowVerificationReminder(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setShowVerificationReminder(true), 500);
+    return () => clearTimeout(timer);
+  }, [kyc]);
+
+  const go = useCallback(
+    (path: string) => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      router.push(path as never);
+    },
+    [router],
+  );
+
+  const refresh = useCallback(async () => {
     setRefreshing(true);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
-      await Promise.allSettled([
-        refetchOverview?.(),
-        fetchCryptoTransactions(),
-      ]);
+      await Promise.allSettled([refetchOverview(), marketRefetch()]);
     } finally {
       setRefreshing(false);
     }
-  }, [refetchOverview, fetchCryptoTransactions]);
+  }, [refetchOverview, marketRefetch]);
 
-  const insets = useSafeAreaInsets();
-  const router = useRouter();
+  // ---- Data, all from what the home screen already fetched -------------------------------------------------------
 
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    if (!isVerified) {
-      const timer = setTimeout(() => setShowVerificationReminder(true), 500);
-      return () => clearTimeout(timer);
+  const tickers = useMemo(() => {
+    const bySymbol = new Map<string, { row: MarketTickerRow; changes: TickerChanges | null }>();
+    for (const row of (Array.isArray(marketData) ? marketData : []) as MarketTickerRow[]) {
+      const entry = { row, changes: readTickerChanges(row) };
+      for (const key of [row.symbol, row.baseCoin]) {
+        if (key && !bySymbol.has(key.toUpperCase())) bySymbol.set(key.toUpperCase(), entry);
+      }
     }
-    setShowVerificationReminder(false);
-    return undefined;
-  }, [isVerified]);
+    return bySymbol;
+  }, [marketData]);
 
-  useEffect(() => {
-    if (unreadCount > 0) {
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, {
-            toValue: 1.2,
-            duration: 800,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseAnim, {
-            toValue: 1,
-            duration: 800,
-            useNativeDriver: true,
-          }),
-        ]),
-      ).start();
-    }
-  }, [unreadCount, pulseAnim]);
+  const marketCoins = useMemo(
+    () => (Array.isArray(marketData) ? (marketData as MarketTickerRow[]).slice(0, CARDS_PER_ROW) : []),
+    [marketData],
+  );
 
-  const handleNav = useCallback(
-    (path: string) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      router.push(path as any);
+  const assets = overview?.crypto?.assets;
+  const walletAssets = useMemo(() => assets ?? [], [assets]);
+
+  // Wallet tokens can carry a leading "R" on test networks; the ticker list does not
+  const tickerFor = useCallback(
+    (tokenSymbol: string): TickerChanges | null => {
+      const key = tokenSymbol.toUpperCase();
+      return (tickers.get(key) ?? tickers.get(key.replace(/^R/, "")))?.changes ?? null;
     },
-    [router],
+    [tickers],
   );
 
-  const actions = useMemo(
-    () => [
-      { key: "buy", icon: Plus, label: "Buy", path: "/crypto/buy" },
-      { key: "sell", icon: Minus, label: "Sell", path: "/crypto/sell" },
-      { key: "send", icon: Send, label: "Send", path: "/crypto/send" },
-      { key: "receive", icon: Download, label: "Receive", path: "/crypto/receive" },
-      {
-        key: "convert",
-        icon: ArrowRightLeft,
-        label: "Convert",
-        path: "#",
-        // path: "/crypto/convert",
-      },
-    ],
-    [],
+  const holdings: Holding[] = useMemo(
+    () =>
+      walletAssets.map((asset) => ({
+        valueUsd: Number(asset.balanceInUsd) || 0,
+        change24h: tickerFor(asset.tokenSymbol)?.change24h ?? null,
+      })),
+    [walletAssets, tickerFor],
   );
 
-  const formatLocal = useCallback(
-    (amount: number): string => {
-      return `${currency.symbol}${Math.abs(amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    },
-    [currency],
-  );
+  const totalUsd = overview?.total?.balanceInUsd == null ? null : Number(overview.total.balanceInUsd);
+  const cryptoUsd = overview ? Number(overview.crypto?.balanceInUsd) || 0 : null;
+  const fiatUsd = overview?.wallet?.balanceInUsd == null ? null : Number(overview.wallet.balanceInUsd);
 
-  const getStatusColor = useCallback(
-    (status: TxStatus): string => {
-      const key = statusConfig[status].color;
-      return (colors as any)[key] || colors.textMuted;
-    },
-    [colors],
+  const totalChange24h = useMemo(
+    () => (totalUsd === null ? null : portfolioChange24h(holdings, totalUsd)),
+    [holdings, totalUsd],
   );
+  const cryptoChange24h = useMemo(() => holdingsChange24h(holdings), [holdings]);
 
-  const handleViewReceipt = useCallback(
-    (tx: MockTransaction) => {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      router.push({
-        pathname: "/pay/fiat-receipt" as any,
-        params: {
-          txId: tx.reference,
-          type:
-            tx.type === "request"
-              ? "deposit"
-              : tx.type === "receive"
-                ? "deposit"
-                : tx.type === "card_fund"
-                  ? "withdraw"
-                  : tx.type,
-          title: tx.title,
-          amount: Math.abs(tx.amountLocal).toString(),
-          status: tx.status,
-          date: tx.date,
-          method: tx.method,
-          sub: tx.sub,
-        },
+  // The API has no portfolio history yet (see report); an empty series draws the flat placeholder line.
+  const heroSeries = useMemo<number[]>(() => [], []);
+
+  // ---- Actions ----------------------------------------------------------------------------------------------------
+
+  const toast = useCallback(
+    (message: string) => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      showMessage({
+        message,
+        type: "info",
+        floating: true,
+        duration: 4000,
+        backgroundColor: colors.surfaceLight,
+        color: colors.text,
+        style: { borderRadius: 14 },
       });
     },
-    [router],
+    [colors.surfaceLight, colors.text],
   );
 
-  // Handle Crypto transaction details press (dedicated crypto details screen)
-  const handleCryptoDetailPress = useCallback(
-    (tx: CryptoTransactionResponseItem) => {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      router.push({
-        pathname: '/transaction/crypto-transaction-detail' as any,
-        params: {
-          id: tx.id,
-          refId: tx.refId || tx.reference || tx.id,
-          txHash: tx.txHash || tx.hash,
-          fromAddress: tx.fromAddress || undefined,
-          toAddress: tx.toAddress || undefined,
-          tokenSymbol: tx.tokenSymbol || 'CRYPTO',
-          tokenName: tx.tokenName,
-          blockchain: tx.blockchain,
-          network: tx.network || tx.blockchain,
-          amount: tx.amount,
-          fee: tx.fee,
-          txType: tx.txType || 'incoming',
-          status: tx.status,
-          statusLabel: tx.statusLabel,
-          formattedAmount: tx.formattedAmount,
-          createdAt: tx.createdAt,
-          note: tx.note,
-          contractAddress: tx.contractAddress || undefined,
-          confirmation: tx.confirmation,
-        },
-      } as any);
-    },
-    [router],
-  );
+  const actions = useMemo(() => {
+    const maintenance = platformStatus.maintenanceMode;
+    const reason = (blocked: string | null): string | null => {
+      if (offline) return "You're offline. Reconnect to use this.";
+      if (maintenance) return "TenCoinX is under maintenance. This will be back shortly.";
+      return blocked;
+    };
+    const tiles: { key: ActionKey; icon: typeof Plus; label: string; path: string; blocked: string | null }[] = [
+      { key: "buy", icon: Plus, label: "Buy", path: "/crypto/buy", blocked: platformStatus.tradingEnabled ? null : "Buying is paused right now. Try again later." },
+      { key: "sell", icon: Minus, label: "Sell", path: "/crypto/sell", blocked: platformStatus.tradingEnabled ? null : "Selling is paused right now. Try again later." },
+      { key: "send", icon: Send, label: "Send", path: "/crypto/send", blocked: platformStatus.cryptoWithdrawalsEnabled ? null : "Crypto sends are paused right now. Try again later." },
+      { key: "receive", icon: Download, label: "Receive", path: "/crypto/receive", blocked: platformStatus.cryptoDepositsEnabled ? null : "Crypto deposits are paused right now. Try again later." },
+      // The convert screen is not built yet; the tile explains that instead of doing nothing
+      { key: "convert", icon: ArrowRightLeft, label: "Convert", path: "", blocked: "Convert is coming soon." },
+    ];
+    return tiles.map((tile) => ({ ...tile, reason: reason(tile.blocked) }));
+  }, [offline, platformStatus]);
+
+  // ---- Render -----------------------------------------------------------------------------------------------------
 
   if (appLoading || !isAuthenticated) {
-    return (
-      <View
-        style={{
-          ...StyleSheet.absoluteFillObject,
-          backgroundColor: colors.background,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      />
-    );
+    return <Screen scroll={false}>{null}</Screen>;
   }
 
+  const overviewFailed = overviewError !== null && !offline;
+  const overviewPending = overviewLoading && !overview;
+
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity
-            onPress={() => handleNav("/profile")}
-            style={[
-              styles.avatarCircle,
-              { backgroundColor: colors.surfaceLight },
-            ]}
-          >
-            <User size={22} color={colors.textSecondary} />
-          </TouchableOpacity>
-          <View style={styles.headerInfo}>
-            <Text style={[styles.welcomeText, { color: colors.textSecondary }]}>
-              Welcome back
-            </Text>
-            <View style={styles.nameRow}>
-              <Text
-                style={[styles.userName, { color: colors.text }]}
-                numberOfLines={1}
-              >
-                {userProfile?.username || formatUserName(userProfile) || "User"}
-              </Text>
-              <View
-                style={[
-                  styles.tagBadge,
-                  { backgroundColor: colors.surfaceLight },
-                ]}
-              >
-                <Text
-                  style={[styles.tagText, { color: colors.textSecondary }]}
-                  numberOfLines={1}
-                >
-                  @{userProfile?.username || "demouser"}
-                </Text>
-              </View>
-            </View>
-          </View>
-        </View>
-        <View style={styles.headerRight}>
-          <TouchableOpacity
-            onPress={() => {
-              void Haptics.selectionAsync();
-              toggleTheme();
-            }}
-            style={[
-              styles.headerIconBtn,
-              {
-                backgroundColor:
-                  (mode === "dark" ? colors.warning : colors.info) + "20",
-              },
-            ]}
-            testID="theme-toggle"
-          >
-            {mode === "dark" ? (
-              <Sun size={18} color={colors.warning} />
-            ) : (
-              <Moon size={18} color={colors.info} />
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => handleNav("/notifications")}
-            style={[
-              styles.headerIconBtn,
-              { backgroundColor: colors.surfaceLight },
-            ]}
-          >
-            <Bell size={18} color={colors.textSecondary} />
-            {unreadCount > 0 && (
-              <Animated.View
-                style={[
-                  styles.notifBadge,
-                  {
-                    backgroundColor: colors.danger,
-                    transform: [{ scale: pulseAnim }],
-                  },
-                ]}
-              >
-                <Text style={styles.notifBadgeText}>
-                  {unreadCount > 9 ? "9+" : unreadCount}
-                </Text>
-              </Animated.View>
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
+    <Screen
+      testID="home-screen"
+      bottomInset={BOTTOM_INSET}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} colors={[colors.primary]} />
+      }
+      header={
+        <HomeHeader
+          fullName={fullName}
+          username={username}
+          kyc={kyc}
+          unreadCount={unreadCount}
+          onOpenProfile={() => go("/profile")}
+          onOpenKyc={() => go("/kyc-verification/verification")}
+          onToggleTheme={toggleTheme}
+          onOpenNotifications={() => go("/notifications")}
+        />
+      }
+    >
+      <View style={styles.stack}>
+        {offline ? <ErrorBanner tone="offline" message="You're offline. Balances may be out of date." /> : null}
+        {overviewFailed ? (
+          <ErrorBanner
+            message={
+              overview
+                ? "Couldn't refresh your balances. Showing the last saved figures."
+                : "Couldn't load your balances. Check your connection and try again."
+            }
+            onRetry={() => void refetchOverview()}
           />
-        }
-      >
-        {platformStatus.maintenanceMode && (
-          <View
-            style={[
-              styles.adminBanner,
-              {
-                backgroundColor: colors.warning + "15",
-                borderColor: colors.warning + "30",
-              },
-            ]}
-          >
-            <Wrench size={18} color={colors.warning} />
-            <View style={styles.adminBannerInfo}>
-              <Text
-                style={[styles.adminBannerTitle, { color: colors.warning }]}
-              >
-                Maintenance Mode
-              </Text>
-              <Text
-                style={[
-                  styles.adminBannerDesc,
-                  { color: colors.textSecondary },
-                ]}
-              >
-                {platformStatus.maintenanceMessage ||
-                  "Platform is under maintenance. Some features may be unavailable."}
-              </Text>
-            </View>
-          </View>
-        )}
-
-        <LinearGradient
-          colors={
-            mode === "dark"
-              ? ["#2A1800", "#1A1000", "#0F0A00"]
-              : ["#FFF8ED", "#FFF0D6", "#FFE8BF"]
-          }
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.balanceCard, { borderColor: colors.primary + "40" }]}
-        >
-          <View style={styles.balanceCardInnerGlow} />
-          <View style={styles.balanceTop}>
-            <View
-              style={[
-                styles.balanceAvatar,
-                { backgroundColor: colors.primary },
-              ]}
-            >
-              <Text style={styles.balanceAvatarText}>T</Text>
-            </View>
-            <View style={styles.balanceTitleCol}>
-              <Text
-                style={[
-                  styles.balanceTitleText,
-                  { color: mode === "dark" ? "#D4A04A" : "#8B6914" },
-                ]}
-              >
-                Total Balance
-              </Text>
-              <Text
-                style={[
-                  styles.balanceSubText,
-                  { color: mode === "dark" ? "#A07830" : "#A08040" },
-                ]}
-              >
-                USD equivalent
-              </Text>
-            </View>
-            <View style={styles.balanceChangeWrap}>
-              <TouchableOpacity
-                onPress={toggleBalanceVisible}
-                style={[
-                  styles.cardEyeBtn,
-                  {
-                    backgroundColor:
-                      (mode === "dark" ? "#A07830" : "#8B6914") + "20",
-                  },
-                ]}
-              >
-                {balanceVisible ? (
-                  <Eye
-                    size={16}
-                    color={mode === "dark" ? "#D4A04A" : "#8B6914"}
-                  />
-                ) : (
-                  <EyeOff
-                    size={16}
-                    color={mode === "dark" ? "#D4A04A" : "#8B6914"}
-                  />
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          <View style={styles.totalAmountRow}>
-            <Text style={[styles.totalCurrencySign, { color: colors.primary }]}>
-              $
-            </Text>
-            <Text
-              style={[
-                styles.totalAmount,
-                { color: mode === "dark" ? "#FFFFFF" : "#1A1200" },
-              ]}
-            >
-              {balanceVisible
-                ? totalPortfolioUsd.toLocaleString("en-US", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })
-                : "••••••••"}
-            </Text>
-          </View>
-
-          <View
-            style={[
-              styles.balanceDivider,
-              { backgroundColor: colors.primary + "25" },
-            ]}
+        ) : null}
+        {platformStatus.maintenanceMode ? (
+          <NoticeCard
+            icon={Wrench}
+            title="Maintenance mode"
+            body={platformStatus.maintenanceMessage || "TenCoinX is under maintenance. Some features may be unavailable."}
           />
+        ) : null}
 
-          <View style={styles.balanceFooter}>
-            <View style={styles.balanceStatRow}>
-              <View
-                style={[
-                  styles.dotIndicator,
-                  { backgroundColor: colors.primary },
-                ]}
-              />
-              <Text
-                style={[
-                  styles.balanceStatLabel,
-                  { color: mode === "dark" ? "#A07830" : "#8B6914" },
-                ]}
-              >
-                Crypto
-              </Text>
-              <Text
-                style={[styles.balanceStatValue, { color: colors.primary }]}
-              >
-                {balanceVisible
-                  ? "$" + cryptoBalanceInUsd.toLocaleString("en-US", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })
-                  : "••••"}
-              </Text>
-            </View>
-            <View
-              style={[
-                styles.footerDivider,
-                { backgroundColor: colors.primary + "30" },
-              ]}
-            />
-            <View style={styles.balanceStatRow}>
-              <View
-                style={[
-                  styles.dotIndicator,
-                  { backgroundColor: colors.success },
-                ]}
-              />
-              <Text
-                style={[
-                  styles.balanceStatLabel,
-                  { color: mode === "dark" ? "#A07830" : "#8B6914" },
-                ]}
-              >
-                Fiat
-              </Text>
-              <Text
-                style={[styles.balanceStatValue, { color: colors.primary }]}
-              >
-                {balanceVisible
-                  ? "$" + fiatBalanceInUsd.toLocaleString("en-US", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })
-                  : "••••"}
-              </Text>
-            </View>
-          </View>
-        </LinearGradient>
-
-        <View style={styles.actionsRow}>
-          {actions.map((action) => (
-            <TouchableOpacity
-              key={action.key}
-              style={styles.actionItem}
-              onPress={() => handleNav(action.path)}
-              activeOpacity={0.7}
-            >
-              <View
-                style={[
-                  styles.actionCircle,
-                  { backgroundColor: colors.primary },
-                ]}
-              >
-                <action.icon size={22} color="#FFFFFF" />
-              </View>
-              <Text style={[styles.actionLabel, { color: colors.text }]}>
-                {action.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        <View
-          style={[
-            styles.securityNotice,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.primary + "30",
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.securityIcon,
-              { backgroundColor: colors.warning + "20" },
-            ]}
-          >
-            <Shield size={22} color={colors.warning} />
-          </View>
-          <View style={styles.securityTextWrap}>
-            <Text style={[styles.securityTitle, { color: colors.text }]}>
-              Security Notice
-            </Text>
-            <Text
-              style={[styles.securityDesc, { color: colors.textSecondary }]}
-            >
-              Never share your PIN or OTP. TenCoin will never ask for your
-              password or private keys.
-            </Text>
-          </View>
-        </View>
-
-        {marketCoins.length > 0 && (
-          <>
-            <View style={styles.sectionHeader}>
-              <View style={styles.sectionLeft}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                  Market
-                </Text>
-                <View
-                  style={[styles.liveBadge, { backgroundColor: colors.success }]}
-                >
-                  <Text style={styles.liveBadgeText}>LIVE</Text>
-                </View>
-              </View>
-              <TouchableOpacity onPress={() => handleNav("/(tabs)/markets")}>
-                <Text style={[styles.seeAllText, { color: colors.primary }]}>
-                  See All
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.marketScroll}
-            >
-              {marketCoins.map((coin: any) => {
-                const priceFormatted =
-                  coin.price > 0
-                    ? formatUsd(coin.price)
-                    : coin.formattedPrice || '$0.00';
-                const change24h = Number(coin.change24h ?? coin.percent_change_24h ?? 0);
-                const isPositive = change24h >= 0;
-                return (
-                  <TouchableOpacity
-                    key={coin.symbol}
-                    style={[
-                      styles.marketCard,
-                      {
-                        backgroundColor: colors.surface,
-                        borderColor: colors.border,
-                      },
-                    ]}
-                    onPress={() =>
-                      router.push({
-                        pathname: "/crypto/coin-detail",
-                        params: { symbol: coin.symbol, coinId: coin.baseCoin || coin.symbol },
-                      } as any)
-                    }
-                    activeOpacity={0.7}
-                  >
-                    <View style={styles.marketCardTop}>
-                      <Image
-                        source={{ uri: coin.logo }}
-                        style={styles.coinLogo}
-                        contentFit="contain"
-                      />
-                      <View style={styles.marketCardInfo}>
-                        <Text style={[styles.coinName, { color: colors.text }]} numberOfLines={1}>
-                          {coin.name}
-                        </Text>
-                        <Text
-                          style={[styles.coinSymbol, { color: colors.textMuted }]}
-                        >
-                          {coin.baseCoin || coin.symbol}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text style={[styles.coinPrice, { color: colors.text }]}>
-                      {priceFormatted}
-                    </Text>
-                    <View style={styles.marketCardBottom}>
-                      <Text
-                        style={[
-                          styles.coinChange,
-                          { color: isPositive ? colors.success : colors.danger },
-                        ]}
-                      >
-                        {isPositive ? '+' : ''}{change24h.toFixed(2)}%
-                      </Text>
-                      <MiniChart
-                        change24h={change24h}
-                        isPositive={isPositive}
-                        seed={coin.symbol}
-                        width={58}
-                        height={24}
-                        color={isPositive ? colors.success : colors.danger}
-                      />
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </>
-        )}
-
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            My Assets
-          </Text>
-          <TouchableOpacity onPress={() => handleNav("/(tabs)/assets")}>
-            <Text style={[styles.seeAllText, { color: colors.primary }]}>
-              See All
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.walletScroll}
-        >
-          {walletAssets.map((asset) => (
-            <TouchableOpacity
-              key={asset.tokenSymbol}
-              style={[
-                styles.walletCard,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-              onPress={() =>
-                router.push({
-                  pathname: "/crypto/coin-detail",
-                  params: { assetId: asset.tokenSymbol },
-                } as any)
-              }
-              activeOpacity={0.7}
-            >
-              <View style={styles.walletCardRow}>
-                <Image
-                  source={{ uri: CryptoLogo(asset.tokenSymbol) }}
-                  style={styles.walletCoinLogo}
-                  contentFit="contain"
-                />
-                <View style={styles.walletCardInfo}>
-                  <Text
-                    style={[styles.walletCoinSymbol, { color: colors.text }]}
-                  >
-                    {asset.tokenSymbol}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.walletCoinValue,
-                      { color: colors.textSecondary },
-                    ]}
-                  >
-                    {balanceVisible
-                      ? (Number(asset?.balanceInUsd || 0))?.toLocaleString("en-US", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })
-                      : "••••"}
-                  </Text>
-                </View>
-                <ChevronRight size={16} color={colors.textMuted} />
-              </View>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        <View style={{ height: 14 }} />
-
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            Recent Crypto Transactions
-          </Text>
-          <TouchableOpacity onPress={() => router.push("/transaction/transactions" as any)}>
-            <Text style={[styles.seeAll, { color: colors.primary }]}>
-              See All
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        <CryptoTransactions
-          cryptoTransLoading={cryptoTransactionLoading}
-          transactions={cryptoTransactionData || []}
-          handleViewReceipt={handleCryptoDetailPress}
-          colors={colors}
-          statusConfig={statusConfig}
-          formatLocal={formatLocal}
+        <HeroBalanceCard
+          loading={overviewPending}
+          totalUsd={totalUsd}
+          cryptoUsd={cryptoUsd}
+          fiatUsd={fiatUsd}
+          totalChange24h={totalChange24h}
+          cryptoChange24h={cryptoChange24h}
+          series={heroSeries}
+          hidden={hidden}
+          onToggleHidden={toggleBalanceVisible}
+          onOpenPortfolio={() => go("/(tabs)/assets")}
         />
 
-        <View style={{ height: 24 }} />
-      </ScrollView>
-
-      <Modal
-        visible={showVerificationReminder}
-        animationType="fade"
-        transparent
-      >
-        <View style={styles.verifyOverlay}>
-          <View
-            style={[
-              styles.verifyCard,
-              {
-                backgroundColor: colors.background,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.verifyIconWrap,
-                { backgroundColor: colors.primary + "15" },
-              ]}
-            >
-              <Shield size={34} color={colors.primary} />
-            </View>
-            <Text style={[styles.verifyTitle, { color: colors.text }]}>
-              Complete Your Identity Verification
-            </Text>
-            <Text style={[styles.verifyDesc, { color: colors.textSecondary }]}>
-              To unlock all TENCOINX features, including deposits, withdrawals,
-              trading, and referral rewards, please complete your identity
-              verification.
-            </Text>
-            {[
-              "Higher transaction limits",
-              "Enhanced account security",
-              "Full platform access",
-            ].map((item) => (
-              <View key={item} style={styles.verifyBenefitRow}>
-                <CheckCircle2 size={18} color={colors.success} />
-                <Text
-                  style={[styles.verifyBenefitText, { color: colors.text }]}
-                >
-                  {item}
-                </Text>
-              </View>
-            ))}
-            <TouchableOpacity
-              style={[styles.verifyNowBtn, { backgroundColor: colors.primary }]}
-              onPress={() => {
-                setShowVerificationReminder(false);
-                handleNav("/kyc-verification/verification");
-              }}
-            >
-              <Text style={styles.verifyNowText}>Verify Now</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.verifyLaterBtn, { borderColor: colors.border }]}
-              onPress={() => setShowVerificationReminder(false)}
-            >
-              <Text
-                style={[
-                  styles.verifyLaterText,
-                  { color: colors.textSecondary },
-                ]}
-              >
-                Later
-              </Text>
-            </TouchableOpacity>
-          </View>
+        <View style={styles.tiles}>
+          {actions.map((action) => (
+            <ActionTile
+              key={action.key}
+              testID={`action-${action.key}`}
+              icon={action.icon}
+              label={action.label}
+              disabled={action.reason !== null}
+              onPress={() => (action.reason !== null ? toast(action.reason) : go(action.path))}
+            />
+          ))}
         </View>
-      </Modal>
+
+        <NoticeCard
+          icon={Shield}
+          title="Security Notice"
+          body="Never share your PIN or OTP. TenCoinX will never ask for your password or private keys."
+          onPress={() => go("/security-safety")}
+        />
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeader title="Market" live onViewAll={() => go("/(tabs)/markets")} viewAllLabel="View all market prices" />
+        {marketLoading && marketCoins.length === 0 ? (
+          <CardRow>
+            {CARD_SLOTS.map((i) => (
+              <CoinCardSkeleton key={i} variant="market" />
+            ))}
+          </CardRow>
+        ) : marketCoins.length === 0 ? (
+          <Card style={styles.note}>
+            <Text variant="caption" color="textSecondary">
+              {"Prices aren't available right now. Pull down to refresh."}
+            </Text>
+          </Card>
+        ) : (
+          <CardRow>
+            {marketCoins.map((coin) => {
+              const symbol = coin.baseCoin || coin.symbol || "";
+              const changes = readTickerChanges(coin);
+              return (
+                <CoinCard
+                  key={coin.symbol ?? symbol}
+                  variant="market"
+                  logoUri={coin.logo || CryptoLogo(symbol)}
+                  name={coin.name ?? symbol}
+                  ticker={symbol}
+                  price={changes ? formatCoinPrice(changes.price) : coin.formattedPrice || "—"}
+                  change={changes?.change24h ?? null}
+                  series={changes ? trendSeries(changes) : []}
+                  accessibilityLabel={`${coin.name ?? symbol}, ${changes ? formatCoinPrice(changes.price) : "price unavailable"}`}
+                  onPress={() => go(`/crypto/coin-detail?symbol=${encodeURIComponent(coin.symbol ?? symbol)}&coinId=${encodeURIComponent(symbol)}`)}
+                />
+              );
+            })}
+          </CardRow>
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeader title="My Wallet" onViewAll={() => go("/(tabs)/assets")} viewAllLabel="View all wallets" />
+        {overviewPending ? (
+          <CardRow>
+            {CARD_SLOTS.map((i) => (
+              <CoinCardSkeleton key={i} variant="wallet" />
+            ))}
+          </CardRow>
+        ) : walletAssets.length === 0 ? (
+          <Card>
+            <EmptyState
+              icon={Wallet}
+              title="No crypto yet"
+              body="Buy or receive crypto and it shows up here."
+              actionLabel="Buy crypto"
+              onAction={() => go("/crypto/buy")}
+            />
+          </Card>
+        ) : (
+          <CardRow>
+            {walletAssets.slice(0, CARDS_PER_ROW).map((asset) => {
+              const changes = tickerFor(asset.tokenSymbol);
+              const value = formatUsdValue(Number(asset.balanceInUsd) || 0);
+              return (
+                <CoinCard
+                  key={asset.tokenSymbol}
+                  variant="wallet"
+                  logoUri={CryptoLogo(asset.tokenSymbol)}
+                  name={asset.tokenName}
+                  ticker={asset.tokenSymbol}
+                  holding={formatHolding(asset.balance)}
+                  fiatValue={value}
+                  hidden={hidden}
+                  change={changes?.change24h ?? null}
+                  accessibilityLabel={
+                    hidden
+                      ? `${asset.tokenName} wallet, balance hidden`
+                      : `${asset.tokenName} wallet, ${formatHolding(asset.balance)} ${asset.tokenSymbol}, worth ${value}`
+                  }
+                  onPress={() => go(`/crypto/coin-detail?assetId=${encodeURIComponent(asset.tokenSymbol)}`)}
+                />
+              );
+            })}
+          </CardRow>
+        )}
+      </View>
+
+      <View style={styles.promo}>
+        <PromoCard onPress={() => go("/(tabs)/markets")} />
+      </View>
+
+      <VerificationReminderModal
+        visible={showVerificationReminder}
+        onDismiss={() => setShowVerificationReminder(false)}
+        onVerify={() => {
+          setShowVerificationReminder(false);
+          go("/kyc-verification/verification");
+        }}
+      />
+    </Screen>
+  );
+}
+
+/** Three equal slots; an unused slot stays empty so one or two cards keep the same width. */
+function CardRow({ children }: { children: React.ReactNode }) {
+  const cards = React.Children.toArray(children);
+  return (
+    <View style={styles.cardRow}>
+      {CARD_SLOTS.map((slot) => (
+        <View key={slot} style={styles.cardSlot}>
+          {cards[slot] ?? null}
+        </View>
+      ))}
     </View>
   );
 }
 
-const styles = indexTabHomeStyles
+function CoinCardSkeleton({ variant }: { variant: "market" | "wallet" }) {
+  return (
+    <Card style={styles.skeletonCard} accessibilityLabel="Loading" accessibilityRole="progressbar">
+      <View style={styles.skeletonTop}>
+        <Skeleton width={28} height={28} radius={14} />
+        <View style={styles.skeletonNames}>
+          <Skeleton width="100%" height={16} />
+          <Skeleton width="60%" height={12} />
+        </View>
+      </View>
+      <Skeleton width="85%" height={20} />
+      {variant === "wallet" ? <Skeleton width="60%" height={18} /> : null}
+      <Skeleton width="55%" height={18} radius={9} />
+      {variant === "market" ? <Skeleton width="100%" height={22} style={styles.skeletonSpark} /> : null}
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  stack: { gap: layout.stackGap },
+  tiles: { flexDirection: "row", gap: layout.rowGap },
+  section: { marginTop: layout.sectionGap - 8 },
+  promo: { marginTop: layout.sectionGap - 8 },
+  note: { paddingVertical: 14, paddingHorizontal: 16 },
+  cardRow: { flexDirection: "row", gap: layout.coinCardGap },
+  cardSlot: { flex: 1, minWidth: 0 },
+  skeletonCard: { paddingHorizontal: 10, paddingVertical: 12, gap: 6 },
+  skeletonTop: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 4 },
+  skeletonNames: { flex: 1, gap: 4 },
+  skeletonSpark: { marginTop: 2 },
+});

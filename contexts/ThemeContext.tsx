@@ -13,6 +13,7 @@ import { getTranslation } from "@/constants/translations";
 type ThemeMode = "dark" | "light";
 
 const RATE_STORAGE_KEY = "tcx_usd_rate";
+const BALANCE_VISIBLE_KEY = "tcx_balance_visible";
 
 export const [ThemeProvider, useTheme] = createContextHook(() => {
   const [mode, setMode] = useState<ThemeMode>("dark");
@@ -28,12 +29,15 @@ export const [ThemeProvider, useTheme] = createContextHook(() => {
   useEffect(() => {
     const load = async () => {
       try {
-        const [storedTheme, storedCurrency, storedLocked, storedRate] = await Promise.all([
+        const [storedTheme, storedCurrency, storedLocked, storedRate, storedBalanceVisible] = await Promise.all([
           secureStorage.getItem("tcx_theme"),
           secureStorage.getItem("tcx_currency"),
           secureStorage.getItem("tcx_locked_funds"),
           secureStorage.getItem(RATE_STORAGE_KEY),
+          secureStorage.getItem(BALANCE_VISIBLE_KEY),
         ]);
+        // Hidden balances are remembered between sessions; shown is the default
+        if (storedBalanceVisible === "false") setBalanceVisible(false);
         if (storedTheme === "light" || storedTheme === "dark")
           setMode(storedTheme);
         const found = findCurrency(storedCurrency);
@@ -82,8 +86,10 @@ export const [ThemeProvider, useTheme] = createContextHook(() => {
   );
 
   const toggleBalanceVisible = useCallback(() => {
-    setBalanceVisible((v) => !v);
-  }, []);
+    const next = !balanceVisible;
+    setBalanceVisible(next);
+    void secureStorage.setItem(BALANCE_VISIBLE_KEY, next ? "true" : "false");
+  }, [balanceVisible]);
 
   const setLockedFunds = useCallback((val: boolean) => {
     setLockedFundsState(val);

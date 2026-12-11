@@ -1,0 +1,42 @@
+{
+  "v": 3,
+  "layout": "files",
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-10T18:28:40Z"
+  },
+  "title": "TENCOINX design system",
+  "namespace": "Tencoinx",
+  "libraries": [],
+  "sections": {},
+  "groups": [
+    "Reference"
+  ],
+  "assetGroups": {
+    "Reference": {
+      "name": "Reference",
+      "tile": "l",
+      "order": [
+        "reference-home-dark.jpg"
+      ],
+      "files": {
+        "reference-home-dark.jpg": {
+          "name": "reference-home-dark.jpg",
+          "blob": "2c7337cde2c3d43c0413c5f362b6f5a4",
+          "size": 139576,
+          "type": "image/jpeg"
+        }
+      }
+    }
+  },
+  "blobs": {},
+  "docs": {
+    "sections": []
+  },
+  "lastChange": {
+    "at": "2026-12-11T00:54:38Z",
+    "by": "Claude",
+    "note": "D-013: type scale and components one step denser; full-name header and form; new Markets, Watchlist, Refer & Earn and Create account screens and 13 new components; every card shows dark and light.",
+    "via": "Claude Code"
+  }
+}

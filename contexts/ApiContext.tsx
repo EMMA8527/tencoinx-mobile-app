@@ -108,6 +108,8 @@ export const [ApiProvider, useApi] = createContextHook(() => {
   const {
     data: overview,
     isLoading: overviewLoading,
+    isRefetching: overviewRefetching,
+    error: overviewError,
     refetch: refetchOverview,
   } = useQuery({
     queryKey: OVERVIEW_QUERY_KEY,
@@ -167,6 +169,9 @@ export const [ApiProvider, useApi] = createContextHook(() => {
 
     overview: overview ?? null,
     overviewLoading,
+    overviewRefetching,
+    /** Set when the last overview fetch failed; `overview` keeps the cached copy meanwhile. */
+    overviewError: overviewError ?? null,
     refetchOverview,
 
     marketData: marketQuery || [],
