@@ -201,8 +201,8 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .tcx-fchip { position: relative; flex: none; display: inline-flex; align-items: center; gap: 4px; height: var(--size-chip); padding: 0 var(--space-md) 0 10px; border-radius: var(--radius-full); background: var(--surface); border: 1px solid var(--border); color: var(--text); }
 .tcx-fchip .tcx-icon { color: var(--textSecondary); }
 .tcx-fchip::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: var(--touch-target); transform: translateY(-50%); }
-.tcx-fchip[aria-pressed="true"] { background: var(--goldwash); border-color: var(--primaryBorder); color: var(--primaryLight); }
-.tcx-fchip[aria-pressed="true"] .tcx-icon { color: var(--tint); }
+.tcx-fchip[aria-pressed="true"], .tcx-fchip[aria-checked="true"] { background: var(--goldwash); border-color: var(--primaryBorder); color: var(--primaryLight); }
+.tcx-fchip[aria-pressed="true"] .tcx-icon, .tcx-fchip[aria-checked="true"] .tcx-icon { color: var(--tint); }
 .tcx-fchip[aria-disabled="true"] { opacity: 0.4; }
 
 /* Segmented control */
@@ -332,3 +332,80 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid 
 .tcx-wordmark { font-size: 18px; line-height: 22px; font-weight: 800; letter-spacing: 0.06em; color: var(--text); }
 .tcx-wordmark > span { color: var(--tint); }
 .tcx-signup__head { display: flex; flex-direction: column; gap: var(--space-xs); text-align: center; padding: 0 var(--space-sm); }
+
+/* ====== Cards (CEO references 2026-12-13). Designed only: no card issuer and no backend yet. ====== */
+
+/* Payment card: an object, so the face stays dark in both themes (the element carries data-theme="dark").
+   The wrapper stays in the page theme, so light mode still gets shadow-hero. */
+.tcx-pcardwrap { width: 100%; border-radius: var(--radius-hero); box-shadow: var(--shadow-hero); }
+.tcx-pcard { position: relative; isolation: isolate; overflow: hidden; width: 100%; aspect-ratio: 1586 / 1000; border-radius: var(--radius-hero); border: 1px solid var(--primaryBorder); color: var(--text); background: radial-gradient(120% 90% at 100% 100%, var(--primarySoft), transparent 60%), linear-gradient(145deg, var(--border), var(--surfaceLight) 40%, var(--surface)); }
+.tcx-pcard__art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.tcx-pcard__face { position: relative; z-index: 1; height: 100%; padding: 16px 18px; display: flex; flex-direction: column; justify-content: space-between; }
+.tcx-pcard__top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-md); }
+.tcx-pcard__brand { display: block; font-size: 15px; line-height: 18px; letter-spacing: 0.08em; }
+.tcx-pcard__kind { margin-top: 2px; color: var(--textSecondary); }
+.tcx-pcard__net { font-size: 15px; line-height: 18px; font-weight: 700; letter-spacing: 0.02em; }
+.tcx-pcard__mid { display: flex; align-items: center; gap: var(--space-md); }
+.tcx-pcard__chip { position: relative; display: block; width: 40px; height: 30px; border-radius: 6px; background: linear-gradient(135deg, var(--primaryLight), var(--primary)); }
+.tcx-pcard__chip svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--onPrimary); stroke-width: 1; opacity: 0.5; }
+.tcx-pcard__nfc { width: 22px; height: 22px; fill: none; stroke: var(--textSecondary); stroke-width: 1.75; stroke-linecap: round; }
+.tcx-pcard__num { font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: 0.1em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tcx-pcard__mask { color: var(--textSecondary); }
+.tcx-pcard__meta { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 20px; }
+.tcx-pcard__lab { display: block; color: var(--textSecondary); text-transform: uppercase; letter-spacing: 0.06em; }
+.tcx-pcard__val { display: block; text-transform: uppercase; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tcx-pcard--frozen .tcx-pcard__face { filter: grayscale(1); opacity: 0.5; }
+.tcx-pcard--frozen .tcx-pcard__art { filter: grayscale(1); opacity: 0.6; }
+.tcx-pcard__freeze { position: absolute; z-index: 2; left: 50%; top: 45%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: var(--radius-full); background: var(--surfaceLight); border: 1px solid var(--borderStrong); color: var(--text); }
+.tcx-pcardnote { display: flex; align-items: center; gap: var(--space-sm); }
+.tcx-carousel { display: flex; gap: var(--space-sm); overflow: hidden; margin: 0 calc(-1 * var(--pad-screen)) -24px; padding: 0 var(--pad-screen) 24px; }
+.tcx-carousel > .tcx-pcardwrap { flex: none; width: 329px; }
+.tcx-carousel--end { justify-content: flex-end; }
+.tcx-dots { display: flex; justify-content: center; align-items: center; gap: 6px; height: 14px; }
+.tcx-dots i { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--borderStrong); }
+.tcx-dots i.on { width: 16px; background: var(--tint); }
+
+/* Choice tile: one option of a radiogroup (card network, card type) */
+.tcx-choices { display: grid; gap: var(--space-sm); }
+.tcx-choices--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tcx-choice { position: relative; display: flex; align-items: center; gap: var(--space-md); width: 100%; min-height: 56px; padding: var(--space-md); text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); color: var(--text); }
+.tcx-choice__lead { width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--surfaceLight); color: var(--textSecondary); display: grid; place-items: center; flex: none; }
+.tcx-choice__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tcx-choice__mark { width: 20px; height: 20px; border-radius: var(--radius-full); border: 1.5px solid var(--borderStrong); display: grid; place-items: center; color: var(--tint); flex: none; align-self: flex-start; margin-top: 1px; }
+.tcx-choice__mark .tcx-icon { width: 14px; height: 14px; stroke-width: 2.5; }
+.tcx-choice[aria-checked="true"] { background: var(--goldwash); border-color: var(--primaryBorder); }
+.tcx-choice[aria-checked="true"] .tcx-choice__label { color: var(--primaryLight); }
+.tcx-choice[aria-checked="true"] .tcx-choice__mark { border-color: var(--tint); }
+.tcx-choice[aria-checked="true"] .tcx-choice__lead { color: var(--tint); }
+.tcx-choice[aria-disabled="true"] { cursor: not-allowed; }
+.tcx-choice[aria-disabled="true"] .tcx-choice__label, .tcx-choice[aria-disabled="true"] .tcx-choice__mark, .tcx-choice[aria-disabled="true"] .tcx-choice__lead { opacity: 0.4; }
+
+/* Cards home */
+.tcx-tiles--4 { grid-template-columns: repeat(4, 1fr); }
+.tcx-cardshead { display: flex; align-items: center; gap: var(--space-sm); }
+.tcx-cardshead .tcx-seg { flex: 1; min-width: 0; }
+.tcx-cardshead .tcx-iconbtn { width: 38px; height: 38px; color: var(--tint); }
+.tcx-cardbal { padding: 0; }
+.tcx-cardbal__top { display: flex; align-items: center; gap: var(--space-md); padding: var(--pad-card); }
+.tcx-cardbal__text { flex: 1; min-width: 0; }
+.tcx-statstrip--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+.tcx-chip--neutral { gap: 4px; background: var(--surfaceLight); color: var(--text); }
+.tcx-listrow[aria-disabled="true"] .tcx-listrow__well, .tcx-listrow[aria-disabled="true"] .tcx-listrow__title { opacity: 0.4; }
+
+/* Request and delivery forms */
+.tcx-select { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: 0 var(--space-md) 0 var(--space-sm); text-align: left; color: var(--text); }
+.tcx-select .tcx-icon { color: var(--textSecondary); }
+.tcx-select[data-empty="true"] > span { color: var(--textMuted); }
+.tcx-inputwrap[data-readonly="true"] { background: var(--surfaceLight); border-color: var(--border); }
+.tcx-total { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--pad-hero); }
+.tcx-total__row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); }
+.tcx-total__rule { border-top: 1px solid var(--border); margin: var(--space-xs) 0; }
+.tcx-switch { position: relative; flex: none; width: var(--touch-target); height: var(--touch-target); display: grid; place-items: center; }
+.tcx-switch__track { position: relative; width: 44px; height: 26px; border-radius: var(--radius-full); background: var(--surfaceLight); border: 1.5px solid var(--borderStrong); }
+.tcx-switch__track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 19px; height: 19px; border-radius: var(--radius-full); background: var(--textSecondary); transition: transform 120ms ease-out; }
+.tcx-switch[aria-checked="true"] .tcx-switch__track { background: var(--tint); border-color: var(--tint); }
+.tcx-switch[aria-checked="true"] .tcx-switch__track::after { transform: translateX(18px); background: var(--onPrimary); }
+@media (prefers-reduced-motion: reduce) { .tcx-switch__track::after { transition: none; } }
+
+/* Cards: single-choice quick amounts. FilterChip styles only [aria-pressed], so a radio chip needs its "on" look here. */
+.tcx-statstrip__cell > .tcx-chip { align-self: flex-start; }

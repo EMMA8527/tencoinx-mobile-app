@@ -1,6 +1,6 @@
 # TENCOINX mobile design guide
 
-This guide is the source of truth for the app's UI (D-012, amended by D-013). Every screen is rebuilt to it. D-013 (the CEO's feedback) brought the type and component sizes down one step, made the full name the only name, and added the Markets, Watchlist, Refer & Earn and Create account screens (section 12). The reference is the CTO's home screen, `reference-home-dark.jpg` in this folder. All measurements below are in points, read from that screenshot (853 px wide, about 2.17 px per pt on a 393 pt phone).
+This guide is the source of truth for the app's UI (D-012, amended by D-013). Every screen is rebuilt to it. D-013 (the CEO's feedback) brought the type and component sizes down one step, made the full name the only name, and added the Markets, Watchlist, Refer & Earn and Create account screens (section 12). The three card screens (Cards, Request a card, Delivery address) were then designed from the CEO's references of 2026-12-13; they are designed only (section 12.8 to 12.10). The reference is the CTO's home screen, `reference-home-dark.jpg` in this folder. All measurements below are in points, read from that screenshot (853 px wide, about 2.17 px per pt on a 393 pt phone).
 
 Where the guide and the reference disagree, the reference wins on look. AGENTS.md §5 still wins on accessibility. Each place where it does is marked **AA override** below.
 
@@ -182,23 +182,6 @@ Rules that follow:
 - **`primaryLight` text stays off `surfaceLight`** in light mode.
 - No colour value changed in `constants/colors.ts`; every failing pair above is avoided by placement.
 
----|---|---|---|
-| `display` (hero money) | 30 / 36 | 700 | Tabular, `letterSpacing: -0.5`. Never wraps; scale it down to fit. |
-| `title` (screen titles) | 20 / 26 | 700 | |
-| `section` ("Market", "My Wallet") | 17 / 22 | 700 | |
-| `headline` (card titles, the greeting name) | 15 / 20 | 600 | |
-| `figure` (card prices, balances) | 16 / 22 | 600 | Tabular |
-| `body` | 14 / 20 | 400 | |
-| `bodyStrong` | 14 / 20 | 600 | Labels inside the hero card: "Crypto", "Fiat" |
-| `caption` | 12 / 16 | 400 | Tickers, "USD equivalent", "24h", helper text |
-| `captionStrong` | 12 / 16 | 600 | Change percentages (tabular), the LIVE badge |
-| `tab` | 10 / 12 | 600 | Tab labels, uppercase as in the reference (HOME, CARD, PAY, ASSETS, MARKET) |
-
-- The scale is tuned to the reference's density, which is about 0.8× iOS defaults. 12 pt is the floor for any text.
-- Put `fontVariant: ['tabular-nums']` on every money figure, quantity and percentage.
-- Allow Dynamic Type up to `maxFontSizeMultiplier` 1.3 on body and captions, and 1.15 on `display`, so layouts hold.
-- Copy is sentence case: "Total Balance", "View All" and "My Portfolio" stay as the reference shows them. Uppercase is only for tab labels and the LIVE badge.
-
 ---
 
 ## 4. Space, shape, layout
@@ -349,6 +332,12 @@ Build these once in `components/ui/` and compose every screen from them.
 - **Step flow** ("How it works"): a real sequence, so a numbered, vertical list, with the digit circles in the gold wash.
 - **Referral wallet card:** the one gold-bordered card on that screen: a wallet well, "Referral wallet", the withdrawable amount in `title` and `primaryLight`, a chevron. The whole card is the pressable.
 
+### Card components (designed only)
+The CEO's card references (`references/ceo-2026-12-13/`) show the content and layout; the colours stay the night vault (no purple, no glow, no new tokens). There is no card issuer and no backend yet.
+- **PaymentCard:** the TENCOINX card face, a real 1.586 : 1 card (329 wide on the Cards screen). It is an object, so the face keeps the dark tokens in both themes: a graphite gradient from `border` through `surfaceLight` to `surface`, a `primaryBorder` edge (it is the screen's one gold border) and fine gold line work in `tint` and `primarySoft`: a dotted Africa and a fan of thin curves. Top left: the TENCOINX wordmark (the "X" in `tint`) and "Virtual card" or "Physical card"; top right: the network name as plain text. A gold chip, a contactless mark, the masked number with the last four digits, cardholder, valid thru and CVV masked. Cards print capitals, so the name and labels are set in capitals by CSS and stay normal case in the text. Variants: virtual, physical, frozen (grey, with a "Frozen" pill and a snowflake: a word and an icon, not colour alone) and details revealed. **Never draw or approximate the Visa, Mastercard, Verve or AfriGO logos:** the app uses the official artwork the issuer supplies. The full number and CVV need the PIN, hide again after a short time and on leaving the screen, and screenshots are blocked on that view.
+- **ChoiceTile:** one option of a `radiogroup` (card network, card type). `surface`, `border`, `radius-card`, at least 56 tall. Selected follows the FilterChip's "on" recipe: a `primarySoft` wash over `surface`, `primaryBorder`, a `primaryLight` label and a `tint` check in the ring. Never a solid gold fill. A disabled tile drops to 40% and keeps its reason ("Not available for USD cards") at full strength under the label.
+- **Also used by the card screens, small:** a neutral "Frozen" StatusChip variant (`surfaceLight`, `text`, a snowflake), a four-up ActionTile row, a StatStrip with three cells, a select field (an Input that opens a picker sheet), a read-only Input with a lock and its reason, and a `switch` row. The select, the read-only field and the switch are recipes in the previews; promote them to components when a second screen needs them.
+
 ### Not in the reference, derived from it
 - **Primary button:** gold fill, `onPrimary` label (`bodyStrong`), 48 tall, radius 12, full width at the screen bottom.
   - Pressed: `primaryLight` fill.
@@ -451,9 +440,10 @@ Design every state, on every screen.
 
 ## 12. Screens added by D-013
 
-Each screen is a 393 pt phone composition in the design system's "Screens" group, shown in dark and light side by side. Every screen keeps the tab bar and has one clear primary action. The Create account screen is the one exception to the tab bar: the user is not signed in.
+Each screen is a 393 pt phone composition in the design system's "Screens" group, shown in dark and light side by side. Every screen keeps the tab bar and has one clear primary action. The exceptions are Create account (the user is not signed in) and the pushed card steps, Request a card and Delivery address.
 
-Two of them have no backend yet:
+Three of them have no backend yet:
+- **The card screens** (Cards, Request a card, Delivery address) are designed only: there is no card issuer and no backend. The fees, limits and delivery times in them are the reference's figures and must come from the server.
 - **Refer & Earn is designed but has no backend yet (D-013).** Commission, a referral wallet and payouts move money, so it needs a product spec before it is built.
 - **Convert has no backend flow yet.** Its Home tile is drawn and ships disabled.
 
@@ -514,7 +504,33 @@ Built from the CEO's sign-up reference (`references/ceo-2026-12-11/signup.jpg`),
   - The server's password rule: 8 to 72 characters, with a letter and a number.
   - The country list.
 
-### 12.8 Backend gap summary
+### 12.8 Cards (designed only)
+Built from `references/ceo-2026-12-13/cards-home.jpg` in the night vault. Image: `screens/cards/CardsScreen.png`.
+- **Primary action:** Fund. The PaymentCard is the screen's one gold border.
+- **Top to bottom:** the title "Cards", segments "My cards (2)" and "Requests" with an add button, a PaymentCard carousel with the neighbours peeking and page dots, four actions (Fund, Withdraw, Freeze, Copy), the card balance in USD with a hide button, daily limit, monthly limit and card status, and "Manage card" (Card details, Card PIN, Spending limits, Security). Tab bar with Card active.
+- **Corrections to the reference:** a virtual card is online only and never "in-store"; the full number, CVV and Copy need the PIN, hide again quickly and are screenshot-blocked; Card PIN is for physical cards only, so on a virtual card the row stays and is disabled with "Physical cards only."; Freeze becomes Unfreeze, and Fund, Withdraw and Copy explain themselves when disabled; sentence case, except on the card face.
+- **Departures:** "Manage card" is a list, not a 2 by 2 grid of tiles; the dots match the card count; no back arrow or bell on a tab screen.
+- **Phones:** dark, light, a frozen physical card, the Requests segment (Under review, On its way, Declined with its reason), and no cards yet.
+- **Data each screen needs (none exists):** the user's cards (kind, network, last four, expiry, cardholder, status, USD balance), per-card daily and monthly limits, the card requests with status and decline reason, and fund, withdraw, freeze, reveal-details and set-PIN actions. The reveal and the PIN endpoints are PIN-gated and short-lived.
+
+### 12.9 Request a card (designed only)
+Built from `references/ceo-2026-12-13/card-request.jpg`. No tab bar. Image: `screens/cards/CardRequestScreen.png`.
+- **Primary action:** Continue. The one gold border is the "You pay" total.
+- **Top to bottom:** fees ($3.00 to create, 1% funding fee on amounts above $100, $1.00 for a declined payment), verification status, card country and currency, card network (Visa, Mastercard, Verve, AfriGO), card type (virtual or physical), the funding amount with $50, $100, $200 and $500 and the available balance, the terms checkbox, **the total (added: $3.00 + $100.00 + $0.00 = "You pay $103.00")**, and Continue.
+- **Corrections:** virtual is online only; networks depend on the currency and the issuer, so an unavailable one is disabled with a neutral reason ("Not available for USD cards"); sentence case.
+- **Departures:** network tiles are two to a row and type tiles are full-width rows (no logos to draw, and a reason needs room); the "View" link is the underlined terms link.
+- **Phones:** dark, light, physical chosen (Verve disabled, the button leads to the address step), and not verified (a notice and a disabled Continue with its reason).
+- **Data each screen needs (none exists):** the fees, the countries, currencies, networks and card kinds the issuer offers with a reason for each unavailable one, the user's verification state and available balance, funding limits, the terms, a quote that returns the total, and a create-card request with an idempotency key.
+
+### 12.10 Delivery address (designed only)
+Built from `references/ceo-2026-12-13/delivery-address.jpg`. The step after choosing Physical; no tab bar. Image: `screens/cards/CardDeliveryScreen.png`.
+- **Primary action:** Confirm address.
+- **Top to bottom:** the delivery notice, full name (read-only), phone with country code, country, state, city or LGA, street address with a clear button, an optional note, "Activation help" (optional switch), the delivery time ("2 to 5 business days within Nigeria"), and Confirm address.
+- **Corrections:** "Installation service" is "Activation help" (a card is activated, not installed); the name is the verified full name, read-only, with its reason; sentence case.
+- **Phones:** dark, light, and with errors after Confirm address (an incomplete phone number, no city or LGA, a street address that is too short; every field keeps its text).
+- **Data each screen needs (none exists):** the verified full name and phone, the countries, states and cities the issuer delivers to with the delivery time for each, an address payload, and server-side validation.
+
+### 12.11 Backend gap summary
 | Need | Used by | Likely state |
 |---|---|---|
 | Market cap, volume, BTC dominance with changes | Markets | to check |
@@ -526,3 +542,6 @@ Built from the CEO's sign-up reference (`references/ceo-2026-12-11/signup.jpg`),
 | Single `fullName` on sign-up and profile | Create account, Home | queued (D-013) |
 | Transaction counts by status | Home shortcuts | optional |
 | Convert flow | Home | missing |
+| Card issuer, cards, balances, limits and card actions (fund, withdraw, freeze, reveal, PIN) | Cards | missing; needs an issuer and a product spec (money) |
+| Card requests, fees, available networks and a payment quote | Request a card | missing; needs an issuer and a product spec (money) |
+| Delivery addresses and delivery times | Delivery address | missing |

@@ -90,7 +90,7 @@ def uniq(h):
         for attr in ('id','for','aria-describedby'): h=h.replace(f'{attr}="{i}"',f'{attr}="{i}{sfx}"')
         h=h.replace(f'url(#{i})',f'url(#{i}{sfx})')
     return h
-SIDE={'Coin table','Create account form','Referral code card'}  # tall previews: dark and light side by side
+SIDE={'Coin table','Create account form','Referral code card','Payment card','Choice tile'}  # tall previews: dark and light side by side
 def doc(group,height,title,body,wide=False,extra='',themed=True):
     """themed=True shows the fragment twice, in a data-theme=dark and a data-theme=light container, so the card
     shows both themes whatever theme the host is in. Screens build their own panels (themed=False)."""
@@ -1362,6 +1362,509 @@ The sign-up screen, as the CEO's reference lays it out (`references/ceo-2026-12-
 - Field errors from the server for a taken email or phone and an unknown invitation code.
 - The password rule from the server (today: 8 to 72 characters, at least one letter and one number).
 - The country list for the code picker (Nigeria first).
+''')
+
+# ====================================================================================
+# Cards (CEO references 2026-12-13). DESIGNED ONLY: there is no card issuer and no backend yet.
+# ====================================================================================
+I.update({
+'upload':'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+'snowflake':'<line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/>',
+'keyround':'<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+'sliders':'<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/>',
+'calendar':'<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+'globe':'<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+'mappin':'<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+'building':'<rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>',
+'truck':'<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+'laptop':'<path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"/><path d="M20.054 15.987H3.946"/>',
+'info':'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+'help':'<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+})
+
+# ---- Payment card -----------------------------------------------------------------
+# Rough Africa coastline as (lon, lat), clockwise from Tangier, and Madagascar. The card face draws it as a
+# halftone of dots: enough for the continent to read at a glance, not a survey.
+AFRICA=[(-5.9,35.8),(-2.9,35.2),(0,35.9),(3.0,36.8),(6.5,37.1),(9.8,37.3),(10.9,36.8),(11.1,35.2),(10.2,34.0),(11.5,33.1),(13.2,32.9),(15.2,32.4),(15.3,31.4),
+ (18.5,30.3),(19.9,30.9),(20.1,32.1),(21.5,32.9),(23.0,32.6),(25.1,31.7),(27.0,31.3),(29.9,31.2),(31.2,31.5),(32.3,31.3),(32.6,29.9),(33.6,27.9),(34.2,26.2),(35.5,24.0),
+ (36.9,22.0),(37.3,20.0),(37.2,18.4),(38.5,16.5),(39.4,15.5),(41.2,14.2),(42.4,13.1),(43.2,12.0),(44.9,10.4),(47.5,11.1),(49.5,11.4),(51.2,11.8),(51.0,10.5),(50.8,9.0),
+ (49.9,7.0),(48.3,5.0),(46.0,2.3),(44.0,1.0),(42.5,-0.9),(41.0,-2.0),(40.2,-2.8),(39.5,-4.3),(39.2,-5.9),(39.3,-7.9),(39.6,-9.8),(40.4,-10.8),(40.5,-12.5),(40.6,-14.7),
+ (39.5,-16.2),(37.0,-17.8),(35.0,-19.8),(35.3,-21.8),(35.5,-23.8),(32.9,-26.0),(32.9,-28.0),(31.4,-29.5),(30.0,-31.2),(28.0,-32.9),(26.0,-33.8),(24.0,-34.2),(22.0,-34.1),
+ (20.0,-34.8),(18.5,-34.4),(18.2,-33.0),(17.9,-31.0),(16.5,-28.7),(15.2,-26.8),(14.5,-23.0),(14.0,-21.0),(12.5,-18.0),(11.8,-16.0),(11.8,-14.0),(13.2,-12.0),(13.2,-8.8),
+ (12.2,-6.0),(11.9,-5.0),(11.1,-3.9),(9.5,-2.0),(9.3,-0.5),(9.4,0.4),(9.8,2.3),(9.7,3.4),(9.3,4.0),(8.5,4.6),(7.0,4.4),(6.0,4.3),(5.0,5.4),(3.4,6.4),(2.4,6.3),(1.2,6.1),
+ (-0.2,5.6),(-1.8,4.9),(-3.0,5.1),(-4.0,5.3),(-5.5,5.1),(-7.5,4.4),(-8.5,4.6),(-9.7,5.5),(-10.8,6.3),(-12.5,7.3),(-13.3,8.4),(-14.5,9.5),(-15.0,10.8),(-16.4,12.2),
+ (-16.8,13.5),(-17.5,14.7),(-16.5,16.0),(-16.2,17.5),(-16.5,19.5),(-17.0,21.0),(-16.0,23.0),(-15.0,24.5),(-14.5,26.2),(-13.2,27.7),(-11.5,28.2),(-10.0,29.5),(-9.7,30.4),
+ (-9.8,31.6),(-8.6,33.0),(-7.6,33.6),(-6.8,34.0),(-6.2,35.0)]
+MADAGASCAR=[(49.3,-12.0),(50.4,-15.0),(49.7,-17.2),(48.5,-20.5),(47.3,-24.7),(45.4,-25.5),(43.7,-23.5),(43.9,-21.0),(44.4,-19.5),(44.3,-17.0),(46.0,-15.7),(47.5,-14.8),(48.5,-13.3)]
+def _inside(x,y,poly):
+    """Ray casting: O(n) per point."""
+    c=False
+    for i in range(len(poly)):
+        x1,y1=poly[i]; x2,y2=poly[(i+1)%len(poly)]
+        if (y1>y)!=(y2>y) and x<(x2-x1)*(y-y1)/(y2-y1)+x1: c=not c
+    return c
+def _edge_dist(x,y,poly):
+    best=1e9
+    for i in range(len(poly)):
+        x1,y1=poly[i]; x2,y2=poly[(i+1)%len(poly)]
+        dx,dy=x2-x1,y2-y1; t=max(0,min(1,((x-x1)*dx+(y-y1)*dy)/(dx*dx+dy*dy or 1)))
+        best=min(best,((x-x1-t*dx)**2+(y-y1-t*dy)**2)**.5)
+    return best
+def africa_dots(pitch=2.4,s=1.9):
+    """A staggered grid of points kept when they fall inside the coastline. Returns ((core, rim, nigeria) as SVG
+    path data, width, height). Dots within a cell of the coast are the rim and are drawn smaller, which softens the
+    edge like a halftone. About 35 rows by 30 columns, so 1,000 point-in-polygon tests of ~140 edges, once."""
+    kx=s*0.93; core=[]; rim=[]; row=0; lat=37.5
+    while lat>-35.6:
+        lon=-18.0+(pitch/2 if row%2 else 0)
+        while lon<52:
+            if _inside(lon,lat,AFRICA) or _inside(lon,lat,MADAGASCAR):
+                d=min(_edge_dist(lon,lat,AFRICA),_edge_dist(lon,lat,MADAGASCAR))
+                (rim if d<pitch*0.7 else core).append(((lon+18)*kx,(37.5-lat)*s))
+            lon+=pitch
+        lat-=pitch*0.866; row+=1
+    path=lambda pts:''.join(f'M{x:.1f} {y:.1f}h.01' for x,y in pts)
+    return path(core),path(rim),((8.0+18)*kx,(37.5-9.5)*s),(70*kx,73*s)
+_MAP_CORE,_MAP_RIM,_MAP_NG,(_MAP_W,_MAP_H)=africa_dots()
+def card_art():
+    """Fine line work for the face, all in gold tokens: the dotted continent (Nigeria marked by one brighter dot) and
+    a fan of thin curves sweeping up from the bottom right. Decorative only, and it keeps out of the type: the map
+    starts under the network mark, and an alpha mask fades the fan behind the CVV."""
+    mask=('<defs><radialGradient id="quiet" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(306 173) scale(40 30)">'
+          '<stop offset=".55" style="stop-opacity:.06"/><stop offset="1" style="stop-opacity:1"/></radialGradient>'
+          '<mask id="calm" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="330" height="208"><rect width="330" height="208" fill="url(#quiet)"/></mask></defs>')
+    swoosh=''.join(f'<path d="M{196+12*k} 208C{250+8*k} {200-3*k} {296+4*k} {176-8*k} 330 {138-8*k}" fill="none" style="stroke:var(--tint)" stroke-width=".8" opacity="{.5-.07*k:.2f}"/>' for k in range(6))
+    fill='<path d="M196 208C250 200 296 176 330 138V208Z" style="fill:var(--primarySoft)"/>'
+    mx,my,ms=206,41,.83; nx,ny=_MAP_NG
+    mp=(f'<g transform="translate({mx} {my}) scale({ms})" fill="none" stroke-linecap="round"><path d="{_MAP_CORE}" style="stroke:var(--tint)" stroke-width="2.1" opacity=".5"/>'
+        f'<path d="{_MAP_RIM}" style="stroke:var(--tint)" stroke-width="1.4" opacity=".4"/>'
+        f'<circle cx="{nx:.1f}" cy="{ny:.1f}" r="2.4" style="fill:var(--primaryLight);stroke:none"/><circle cx="{nx:.1f}" cy="{ny:.1f}" r="5.5" style="stroke:var(--primaryLight)" stroke-width=".8" opacity=".7"/></g>')
+    return f'<svg class="tcx-pcard__art" viewBox="0 0 330 208" preserveAspectRatio="xMidYMid slice" aria-hidden="true">{mask}{fill}<g mask="url(#calm)">{swoosh}</g>{mp}</svg>'
+CHIP='<span class="tcx-pcard__chip" aria-hidden="true"><svg viewBox="0 0 40 30"><path d="M.5 10.5h12.5v9H.5M39.5 10.5H27v9h12.5M13 .5v29M27 .5v29M13 15h14"/></svg></span>'
+NFC='<svg class="tcx-pcard__nfc" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9a4 4 0 0 1 0 6"/><path d="M9 6.5a7.5 7.5 0 0 1 0 11"/><path d="M13 4a11 11 0 0 1 0 16"/><path d="M17 1.5a14.5 14.5 0 0 1 0 21"/></svg>'
+CARD_FULL='4829 1573 0846 6789'; CARD_CVV='412'
+def pcard(kind='virtual',net='Visa',frozen=False,revealed=False,holder='Emma Paul',width=None):
+    """The TENCOINX card face. The network name is plain text on purpose: the app uses the issuer's official artwork."""
+    kind_t='Virtual card' if kind=='virtual' else 'Physical card'
+    num=(f'<span>{CARD_FULL}</span>' if revealed else '<span class="tcx-pcard__mask">•••• •••• ••••</span> <span>6789</span>')
+    cvv=CARD_CVV if revealed else '•••'
+    aria=(f'TENCOINX {kind_t.lower()}, {net}, '+(f'number {CARD_FULL}, CVV {CARD_CVV}' if revealed else 'number ending 6789')+f', cardholder {holder}, valid thru 08/29'+(', frozen' if frozen else ''))
+    fz=f'<span class="tcx-pcard__freeze bodyStrong">{ic("snowflake","16")}Frozen</span>' if frozen else ''
+    st=f' style="width:{width}px"' if width else ''
+    return (f'<div class="tcx-pcardwrap"{st}><article class="tcx-pcard{" tcx-pcard--frozen" if frozen else ""}" data-theme="dark" role="group" aria-label="{aria}">{card_art()}'
+            f'<div class="tcx-pcard__face" aria-hidden="true"><div class="tcx-pcard__top"><div><span class="tcx-wordmark tcx-pcard__brand">TENCOIN<span>X</span></span><div class="caption tcx-pcard__kind">{kind_t}</div></div><span class="tcx-pcard__net">{net}</span></div>'
+            f'<div class="tcx-pcard__mid">{CHIP}{NFC}</div><div class="tcx-pcard__num">{num}</div>'
+            f'<div class="tcx-pcard__meta"><div><span class="caption tcx-pcard__lab">Cardholder</span><span class="bodyStrong tcx-pcard__val tcx-ellipsis">{holder}</span></div>'
+            f'<div><span class="caption tcx-pcard__lab">Valid thru</span><span class="bodyStrong tcx-pcard__val">08/29</span></div>'
+            f'<div><span class="caption tcx-pcard__lab">CVV</span><span class="bodyStrong tcx-pcard__val">{cvv}</span></div></div></div>{fz}</article></div>')
+def reveal_note():
+    return (f'<div class="tcx-pcardnote"><span class="tcx-secondary" style="display:grid">{ic("clock","16")}</span><span class="caption tcx-secondary" role="timer" aria-live="off">Hides in 28 s</span>'
+            f'<span style="flex:1"></span><button class="tcx-btn tcx-btn--text tcx-press" style="min-height:44px">Hide now</button></div>'
+            '<div class="caption tcx-secondary">Screenshots are off while the details show.</div>')
+C['PaymentCard']=(doc('Money',900,'Payment card',
+  '<div class="caption tcx-secondary">Virtual card, active</div>'+pcard()+
+  '<div class="caption tcx-secondary">Physical card</div>'+pcard('physical','Mastercard')+
+  '<div class="caption tcx-secondary">Frozen: the word and the snowflake say it, not the grey alone</div>'+pcard(frozen=True)+
+  '<div class="caption tcx-secondary">Details revealed after the PIN, for a short time</div>'+pcard(revealed=True)+reveal_note()),
+'''# PaymentCard
+
+The TENCOINX card face: the one bold object on the Cards screens and the screen's single hero. **Designed only: there is no card issuer and no backend yet.** The CEO's references (`references/ceo-2026-12-13/`) show the content and layout; the colours stay our night vault.
+
+**Provide:** the card kind (virtual or physical), the network name as text, the cardholder's full name, the last four digits, the expiry, and whether the card is frozen. The full number and CVV are not part of the normal data: they come from the issuer only after the PIN check, for the reveal below.
+
+**Anatomy** (a real card, 1.586 : 1, so 329 wide is 207 tall)
+- Top left: the TENCOINX wordmark with the "X" in `tint`, as on Create account, and "Virtual card" or "Physical card" under it in `caption` and `textSecondary`. Top right: the network name as plain text.
+- A gold chip and a contactless mark. Then the masked number "•••• •••• •••• 6789" in 17 pt, tabular, with the last four in `text` and the dots in `textSecondary`.
+- Bottom row: Cardholder, Valid thru and CVV (masked as "•••"). The name, labels and values are typed in normal case and set in capitals by CSS, because cards print capitals. Everywhere else in the app copy stays sentence case.
+- Face: graphite. A diagonal gradient from `border` through `surfaceLight` to `surface`, with a faint `primarySoft` glow at the bottom right. Fine gold line work in `tint` and `primarySoft`: a dotted Africa (built from dots on a grid, Nigeria marked by one brighter dot) and a fan of thin curves rising from the bottom right. There is no purple and no neon glow.
+- The edge is `primaryBorder`. **This card is the screen's one gold border.** Nothing else on the Cards screens gets one. In light mode the wrapper adds `shadow-hero`, as on the HeroCard.
+- Radius `radius-hero` (16). The width follows its container; on the Cards screen it is 329 so the next card peeks.
+
+**Always dark.** A card is an object, so its face keeps the dark tokens in both themes (the element carries `data-theme="dark"`). In the app, build the face from the dark palette, not from `useTheme()`.
+
+**Network marks.** The network is set as plain text ("Visa", "Mastercard"). We never draw or approximate the Visa, Mastercard, Verve or AfriGO logos. The app uses the official artwork the card issuer supplies, in the same top-right spot, at the size the network's brand rules allow.
+
+**Variants**
+- **Active virtual:** as above.
+- **Physical:** the same face, labelled "Physical card".
+- **Frozen:** the face turns grey and dims, and a "Frozen" pill with a snowflake sits on it, so the state is a word and an icon as well as a colour. The details are still readable; nothing can be spent.
+- **Details revealed:** the full number (in groups of four) and the CVV show, with "Hides in 28 s", a "Hide now" button and the line "Screenshots are off while the details show." The number is never on screen for long: see below.
+
+**Showing the full number and CVV**
+- Both are masked on the card, as in the reference.
+- To reveal them the user enters their PIN first. They hide again after a short time (30 s here) and as soon as the user leaves the screen or the app goes to the background.
+- On that view the app blocks screenshots and screen recording (the platform's secure flag).
+- Copying the number also needs the PIN, and the clipboard is cleared after a short time.
+- Never log the number or CVV, never cache them, and never put them in a push or an email.
+
+**States**
+- **Loading:** a skeleton in the card's shape (same aspect ratio and radius), no chip or text.
+- **Error:** the card is replaced by an ErrorBanner with Retry. Never draw a card with made-up digits.
+- **Offline:** the masked card still shows from cache with the last four digits; the reveal is disabled with the reason "You're offline."
+
+**Accessibility**
+- Each card is a group named "TENCOINX virtual card, Visa, number ending 6789, cardholder Emma Paul, valid thru 08/29" (and ", frozen" when it is). The text inside is hidden from screen readers so it is not read twice.
+- Text on the face passes 4.5:1: `text` is 17:1 and `textSecondary` is 6.3:1 even on the lightest part of the gradient, in both themes, because the face is always dark. The gold line work is decoration.
+
+**Do**
+- Keep the cardholder's full name exactly as verified, "Emma Paul", and let the face set it in capitals.
+- Use it once per screen as the hero. In a carousel, only the centred card has the `primaryBorder`; the peeking cards keep the same face but are not another hero.
+
+**Don't**
+- Don't draw the network's logo, don't show the full number by default, and don't colour the face by network.
+''')
+
+# ---- Choice tile ------------------------------------------------------------------
+def choice(label,state='off',desc=None,reason=None,lead=None,idn='c'):
+    """One option of a radiogroup. state: on | off | disabled. A reason is only given for a disabled tile."""
+    chk=ic('check') if state=='on' else ''
+    dis=' aria-disabled="true"' if state=='disabled' else ''
+    desc_id=f'{idn}-d'; why=reason or desc
+    d=f' aria-describedby="{desc_id}"' if why else ''
+    lead_=f'<span class="tcx-choice__lead" aria-hidden="true">{ic(lead)}</span>' if lead else ''
+    sub=(f'<span class="{"caption" if reason else "body"} tcx-secondary" id="{desc_id}">{why}</span>' if why else '')
+    return (f'<button type="button" class="tcx-choice tcx-press" role="radio" aria-checked="{"true" if state=="on" else "false"}"{dis}{d}>{lead_}'
+            f'<span class="tcx-choice__text"><span class="bodyStrong tcx-choice__label">{label}</span>{sub}</span><span class="tcx-choice__mark" aria-hidden="true">{chk}</span></button>')
+def choices(aria,tiles,cols=1):
+    return f'<div class="tcx-choices{" tcx-choices--2" if cols==2 else ""}" role="radiogroup" aria-label="{aria}">{"".join(tiles)}</div>'
+NET_NOT_USD='Not available for USD cards'
+C['ChoiceTile']=(doc('Input',700,'Choice tile',
+  '<div class="caption tcx-secondary">Card network: two to a row, one disabled with its reason</div>'+
+  choices('Card network',[choice('Visa','on',idn='n1'),choice('Mastercard','off',idn='n2'),choice('Verve','disabled',reason=NET_NOT_USD,idn='n3'),choice('AfriGO','off',idn='n4')],2)+
+  '<div class="caption tcx-secondary">Card type: full-width rows with an icon and a description</div>'+
+  choices('Card type',[choice('Virtual card','on','Get it instantly. Online payments only.',lead='laptop',idn='t1'),choice('Physical card','off','Delivered to your address. Use it in stores and online.',lead='card',idn='t2')])+
+  '<div class="caption tcx-secondary">A row disabled with its reason</div>'+
+  choices('Card type, one unavailable',[choice('Virtual card','off','Get it instantly. Online payments only.',lead='laptop',idn='u1'),choice('Physical card','disabled',reason="Physical cards aren't available in your country yet.",lead='card',idn='u2')])),
+'''# ChoiceTile
+
+One option in a group where exactly one must be chosen: the card network and the card type. It is a tile rather than a chip because it carries a label and, often, a line of explanation.
+
+**Provide:** the label, whether it is selected, an optional description, an optional icon, and, if the option is unavailable, the reason.
+
+**Anatomy**
+- `surface`, a 1px `border`, `radius-card`, `pad-card` (12), at least 56 tall (the whole tile is the hit area, so it is always over 44). Left to right: an optional 32 icon well (`surfaceLight`, `textSecondary` icon), the label in `bodyStrong` with an optional line under it, and a 20 radio mark on the right.
+- **Network tiles** go two to a row with an 8 gap (about 176 wide at 393): label and mark only, since the network's logo is the issuer's artwork, not ours (see PaymentCard). **Type tiles** are full-width rows with an icon and a description in `body` (13), so "Online payments only" is read at 13.
+
+**States** (the same recipe as the FilterChip's "on")
+- **Unselected:** as above; an empty ring in `borderStrong`.
+- **Selected:** a `primarySoft` wash layered over `surface`, a `primaryBorder` edge, a `primaryLight` label and a `tint` icon and check inside the ring. Never a solid gold fill: the one gold fill on a screen is its primary action. `primaryLight` on that wash is 10.2:1 in dark mode and 4.55:1 in light.
+- **Disabled, with a reason:** the label, icon and ring drop to 40%, and the reason sits under the label at full strength in `caption` and `textSecondary`, because it is information, not decoration. The reason is neutral and says what is true ("Not available for USD cards"), never "You can't". The tile stays focusable so a screen reader can reach it and hear the reason, which is linked with `aria-describedby`.
+- **Pressed:** scale 0.97 and a light haptic. **Focus:** the 2px `tint` ring.
+- **Loading:** the row's skeleton keeps the same two-column grid. **Error:** none; a failed choice is shown under the group in `danger` `caption`.
+
+**Behaviour:** choosing a tile selects it and clears the others at once. A disabled tile that gets tapped shows its reason in a toast. When another choice (the currency) makes the selected tile unavailable, the selection moves to the first available tile and a status message says so.
+
+**Accessibility:** the group is a `radiogroup` with a label ("Card network"), each tile a `radio` with `aria-checked`, and a disabled one `aria-disabled` with its reason as the description. Arrow keys move the selection on web.
+
+**Do:** keep labels to one or two words in sentence case.
+**Don't:** use it for a list of more than six options (use a picker sheet), for navigation, or to show a state the user cannot change.
+''')
+
+# ---- Cards home ---------------------------------------------------------------------
+def tiles4(items):
+    """items: (icon, label, disabled). Four ActionTiles to a row (the Cards screen has four actions, Home has five)."""
+    return '<nav class="tcx-tiles tcx-tiles--4" aria-label="Card actions">'+''.join(
+        f'<button class="tcx-tile tcx-press"{" aria-disabled=\"true\" aria-describedby=\"frozen-note\"" if d else ""}><span class="tcx-tile__ring">{ic(i)}</span><span class="bodyStrong">{n}</span></button>' for i,n,d in items)+'</nav>'
+def static_notice(icon,title,body,idn=None,end=''):
+    """A NoticeCard that does not navigate: no chevron, and it is a div rather than a button."""
+    i=f' id="{idn}"' if idn else ''
+    return f'<div class="tcx-notice"{i}><span class="tcx-notice__well">{ic(icon)}</span><span class="tcx-notice__text"><span class="headline" style="display:block">{title}</span><span class="caption tcx-secondary">{body}</span></span>{end}</div>'
+def card_balance(amount='$1,250.00',frozen=False):
+    status=(f'<span class="tcx-chip tcx-chip--neutral captionStrong">{ic("snowflake","12")}Frozen</span>' if frozen else '<span class="tcx-chip tcx-chip--completed captionStrong">Active</span>')
+    cells=[('clock','<span class="figure tcx-num tcx-ellipsis">$2,000</span>','Daily limit'),('calendar','<span class="figure tcx-num tcx-ellipsis">$10,000</span>','Monthly limit'),('shieldcheck',status,'Card status')]
+    cell=''.join(f'<div class="tcx-statstrip__cell" role="group" aria-label="{l}, {re.sub("<[^>]+>","",v)}">{ic(i)}{v}<span class="caption tcx-secondary">{l}</span></div>' for i,v,l in cells)
+    return (f'<section class="tcx-card tcx-cardbal" aria-label="Card balance"><div class="tcx-cardbal__top"><span class="tcx-notice__well">{ic("wallet")}</span>'
+            f'<div class="tcx-cardbal__text"><div class="caption tcx-secondary">Card balance (USD)</div><div class="title tcx-num">{amount}</div></div>'
+            f'<button class="tcx-iconbtn tcx-press" style="background:transparent;border:0" aria-label="Hide balance">{ic("eye")}</button></div><div class="tcx-statstrip tcx-statstrip--3">{cell}</div></section>')
+def manage_list(physical):
+    rows=[('card','Card details','Number, CVV and expiry. Needs your PIN.',False),
+          ('keyround','Card PIN','Set or change your card PIN.' if physical else 'Physical cards only.',not physical),
+          ('sliders','Spending limits','Set daily and monthly limits.',False),
+          ('shield','Security','Lock the card, report it or replace it.',False)]
+    out=''
+    for i,t,s,dis in rows:
+        a=' aria-disabled="true"' if dis else ''
+        end='' if dis else f'<span class="tcx-chev">{ic("chev")}</span>'
+        out+=(f'<button class="tcx-listrow tcx-press" style="width:100%;text-align:left"{a}><span class="tcx-listrow__well">{ic(i)}</span><span class="tcx-listrow__main"><span class="bodyStrong tcx-listrow__title" style="display:block">{t}</span>'
+              f'<span class="caption tcx-secondary">{s}</span></span>{end}</button>')
+    return section('Manage card',end='<span></span>')+f'<div class="tcx-list">{out}</div>'
+def cards_head(active):
+    return f'<div class="tcx-cardshead">{seg(["My cards (2)","Requests"],active,"tab","Cards")}<button class="tcx-iconbtn tcx-press" aria-label="Request a card">{ic("plus")}</button></div>'
+CARDS_BAR=screenbar('Cards','Virtual cards for online payments. Physical cards for stores.',back=False)
+def cards_body(kind='virtual',frozen=False):
+    if kind=='virtual':
+        car=f'<div class="tcx-carousel" role="region" aria-label="Your cards">{pcard("virtual","Visa")}{pcard("physical","Mastercard")}</div>'; dots='1 of 2'; dot_html='<i class="on"></i><i></i>'
+        bal=card_balance(); phys=False
+    else:
+        car=f'<div class="tcx-carousel tcx-carousel--end" role="region" aria-label="Your cards">{pcard("virtual","Visa")}{pcard("physical","Mastercard",frozen=frozen)}</div>'; dots='2 of 2'; dot_html='<i></i><i class="on"></i>'
+        bal=card_balance('$420.00',frozen); phys=True
+    tl=tiles4([('coins','Fund',frozen),('upload','Withdraw',frozen),('snowflake','Unfreeze' if frozen else 'Freeze',False),('copy','Copy',frozen)])
+    note=static_notice('snowflake','This card is frozen',"Payments are declined until you unfreeze it. Fund, Withdraw and Copy are off.",'frozen-note') if frozen else ''
+    return (CARDS_BAR+cards_head('My cards (2)')+car+f'<div class="tcx-dots" role="img" aria-label="Card {dots}">{dot_html}</div>'+tl+note+bal+GAP+manage_list(phys))
+def req_row(title,sub,cls,chip,reason=None):
+    r=f'<span class="caption tcx-secondary" style="display:block;margin-top:4px">Reason: {reason}</span>' if reason else ''
+    return (f'<button class="tcx-listrow tcx-press" style="width:100%;text-align:left;align-items:flex-start;padding-top:12px;padding-bottom:12px"><span class="tcx-listrow__well">{ic("card")}</span>'
+            f'<span class="tcx-listrow__main"><span class="bodyStrong" style="display:block">{title}</span><span class="caption tcx-secondary">{sub}</span>{r}</span>'
+            f'<span class="tcx-chip tcx-chip--{cls} captionStrong" style="flex:none">{chip}</span></button>')
+def requests_body():
+    rows=(req_row('Visa physical card',"Requested 14 Dec. We're checking your details.",'pending','Under review')
+          +req_row('Mastercard physical card','Sent 11 Dec. Arrives in 2 to 5 business days.','pending','On its way')
+          +req_row('Visa physical card','Requested 8 Dec.','failed','Declined',"The issuer couldn't confirm your delivery address. Check it and request again."))
+    return CARDS_BAR+cards_head('Requests')+section('Card requests',end='<span></span>')+f'<div class="tcx-list" role="list" aria-label="Card requests">{rows}</div>'
+def cards_empty():
+    seg_=f'<div class="tcx-cardshead">{seg(["My cards","Requests"],"My cards","tab","Cards")}<button class="tcx-iconbtn tcx-press" aria-label="Request a card">{ic("plus")}</button></div>'
+    return CARDS_BAR+seg_+empty_card('card','No cards yet','Request a virtual card for online payments, or a physical card for stores.','Request a card')
+cs=screens([(cards_body(),'Card','dark',None,{}),(cards_body(),'Card','light',None,{}),(cards_body('physical',True),'Card','dark','a frozen physical card',{}),
+            (requests_body(),'Card','light','Requests',{'min_h':900}),(cards_empty(),'Card','dark','no cards yet',{})])
+C['CardsScreen']=(doc('Screens',1250,'Cards screen',cs,wide=True,themed=False),
+'''# CardsScreen
+
+The Card tab: the user's cards as a carousel, what they can do with the selected card, its balance and limits, and the settings. Built from the CEO's reference (`references/ceo-2026-12-13/cards-home.jpg`) in our night vault, not its purple.
+
+**Designed only: there is no card issuer and no backend yet.** The balance, limits, fees and statuses shown are the reference's figures. They must come from the server, and nothing here is a rule.
+
+**Primary action:** Fund, the first tile. The screen's one gold border is the PaymentCard.
+
+**Components:** ScreenBar ("Cards" and a one-line subtitle), SegmentedControl (My cards (2), Requests) with an add button, PaymentCard in a carousel with page dots, four ActionTiles (Fund, Withdraw, Freeze, Copy), a card balance block built from a StatusChip and the StatStrip cell (daily limit, monthly limit, card status), a SectionHeader and a ListRow group ("Manage card"), and the TabBar with Card active. A NoticeCard appears only on a frozen card; EmptyState appears with no cards.
+
+**Top to bottom**
+- Title "Cards" and a subtitle. The reference also has a back arrow, the logo and a bell; a tab screen has no back, and the bell stays in Home's header.
+- Segments "My cards (2)" and "Requests", and a 38 add button ("Request a card", `tint` plus) that opens the request screen.
+- The carousel: the active card is 329 wide, the next card peeks, and on the last card the previous one peeks on the left. The dots say where you are ("Card 2 of 2" to a screen reader). The reference shows three dots under "My cards (2)"; here the dots match the count.
+- Four actions: Fund, Withdraw, Freeze, Copy.
+- Card balance in USD with a hide button, then daily limit, monthly limit and card status.
+- Manage card: Card details, Card PIN, Spending limits, Security.
+
+**Corrections to the reference**
+1. **A virtual card is online only.** The reference says "online, in-store and subscription payments" for a virtual card. The subtitle now says virtual cards are for online payments and physical cards for stores. The word "in-store" is never used for a virtual card.
+2. **The full number, CVV and Copy need the PIN.** "Card details" ("Number, CVV and expiry. Needs your PIN.") and Copy both open the PIN pad first. The details hide again after a short time and when the user leaves the screen, and screenshots are blocked on that view (see PaymentCard). The reference does not say how they are revealed, so this is our rule.
+3. **Card PIN is for physical cards only.** We keep the item in the list and, on a virtual card, show it disabled with the reason "Physical cards only." Three items would make the list jump when the user swipes from a virtual to a physical card; a disabled row keeps it still and says why. Tapping it shows the same reason in a toast. On a physical card (third phone) the PIN item is a normal row.
+4. **Freeze turns into Unfreeze** on a frozen card (third phone). Fund, Withdraw and Copy go to 40% and the notice under the tiles says why: "Payments are declined until you unfreeze it. Fund, Withdraw and Copy are off." Tapping a disabled tile repeats the reason in a toast. Two more rules are proposed, not decided: Withdraw is disabled, with "Nothing to withdraw yet.", when the balance is $0.00, and Fund is disabled, with "Verify your identity to fund a card.", when the user is not verified. Whether a frozen card may still be funded is a product call (open); the design turns Fund off so the user is never surprised.
+5. **Sentence case**: "My cards", "Card balance", "Manage card". The card face prints capitals (see PaymentCard).
+
+**Other departures from the reference**
+- "Manage card" is a ListRow group (a row each: icon, name, one line, chevron) and not four tiles in a 2 by 2 grid, because the descriptions wrap to three lines in a half-width tile at 13 pt. The order is kept.
+- "Quick Actions" with "View All" is now "Manage card" with no link: all four items are shown.
+- The card status is a StatusChip, "Active" in `success` on `successSoft`. "Frozen" uses a neutral chip (`surfaceLight` with a snowflake and a word), because frozen is not a market move or a warning. This neutral chip is a new variant of StatusChip, proposed here: it is not in the StatusChip card yet.
+- The balance is `title` (18), not `display`: the card is the hero here.
+
+**Behaviour**
+- Swiping the carousel changes the card; the actions, balance, limits and the Manage card list follow it. Dots and the segment count update.
+- Freeze and Unfreeze take effect at once on the server; the tile shows its spinner and the card face updates when the server confirms. No optimistic freeze: if the call fails the user must not believe a lost card is frozen.
+- The eye hides the balance (`••••`), like every money figure in the app. It is remembered.
+- Fund and Withdraw move money, so they open flows that are not drawn here and ask for the PIN.
+
+**States**
+- **Phones shown:** dark; light; dark with a frozen physical card (note the Unfreeze tile, the status chip and the enabled Card PIN row); light on the Requests segment; dark with no cards yet.
+- **Requests segment:** a ListRow group of the user's card requests, newest first. Each row names the network and the type, says when it was requested, and shows a StatusChip: "Under review" (`warning`), "On its way" (`warning`, the in-process style) and "Declined" (`danger`). A declined row also gives the reason, in `caption`, in plain words: "The issuer couldn't confirm your delivery address. Check it and request again." Tapping a row opens the request's detail, where "Request again" lives. Statuses come from the server as an enum and are mapped with an exhaustive switch.
+- **No cards yet:** an EmptyState with the card icon, "No cards yet", a line on what to do, and the one primary action "Request a card".
+- **Loading:** skeletons in the layout: a card-shaped block with the dots, four tile skeletons, the balance block and four rows. The segments and the add button stay live.
+- **Error:** an ErrorBanner under the segments ("Your cards didn't load. Check your connection, then try again.") with Retry, and the last known cards below it if there are any.
+- **Offline:** the slim offline banner under the title. Fund, Withdraw, Freeze, Unfreeze and Copy are disabled with the reason "You're offline."; the cached cards and balance show with their time.
+- **Partial:** if the balance fails but the card loads, the balance block shows an en dash and an inline Retry; the rest stays.
+- **Hidden balances:** the balance shows as `••••`. The limits are not balances, so they stay.
+
+**Data each screen needs** (none of it exists today)
+- The user's cards: id, kind (virtual or physical), network, last four digits, expiry, cardholder name, status (active, frozen and any others the issuer has) and the card's USD balance.
+- Per card: daily limit, monthly limit, and what the user may change.
+- The user's card requests: kind, network, status, the decline reason and dates.
+- Actions: fund, withdraw, freeze and unfreeze, reveal details (PIN-gated, short-lived), set or change the card PIN (physical only).
+- Whether the user is verified, for the Fund rule.
+''')
+# ---- Request a card -------------------------------------------------------------------
+def sec_id(title):
+    return f'<div class="tcx-section"><h2 class="section" style="margin:0">{title}</h2></div>'
+def rq_select(label,idn,icon,value,hint=None):
+    h=f' aria-describedby="{idn}-h"' if hint else ''
+    ht=f'<span class="caption tcx-secondary" id="{idn}-h">{hint}</span>' if hint else ''
+    return (f'<div class="tcx-field"><label class="bodyStrong" for="{idn}">{label}</label><div class="tcx-inputwrap tcx-inputwrap--icon"><span class="tcx-inputwrap__lead">{ic(icon,"18")}</span>'
+            f'<button type="button" class="tcx-select tcx-press" id="{idn}" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="{label}, {value}"{h}><span class="body tcx-ellipsis">{value}</span>{ic("chevdown","16")}</button></div>{ht}</div>')
+def rq_fees():
+    cells=[('card','$3.00','Card creation'),('coins','1%','Funding fee, above $100'),('circlex','$1.00','Declined payment')]
+    c=''.join(f'<div class="tcx-statstrip__cell" role="group" aria-label="{l}, {v}">{ic(i)}<span class="figure tcx-num">{v}</span><span class="caption tcx-secondary">{l}</span></div>' for i,v,l in cells)
+    return (sec_id('Fees')+f'<div class="tcx-statstrip tcx-statstrip--3" style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card)" role="group" aria-label="Card fees">{c}</div>'
+            '<div class="caption tcx-secondary">The declined payment fee applies when a payment is declined because the card has too little money.</div>')
+def rq_verify(ok=True):
+    if ok: return static_notice('shieldcheck','Identity verified','You can request a card.',end='<span class="tcx-chip tcx-chip--completed captionStrong" style="flex:none">Verified</span>')
+    return (f'<button class="tcx-notice tcx-press"><span class="tcx-notice__well">{ic("shield")}</span><span class="tcx-notice__text"><span class="headline" style="display:block">Verify your identity to get a card</span>'
+            f'<span class="caption tcx-secondary">We check who you are before we can issue a card. It takes a few minutes.</span></span><span class="tcx-chev">{ic("chev")}</span></button>')
+def rq_fund():
+    chips=''.join(fchip(None,a,a=='$100') for a in ('$50','$100','$200','$500'))
+    return (sec_id('Fund your card')+
+      '<div class="tcx-field"><div class="tcx-row" style="justify-content:space-between;flex-wrap:nowrap;gap:8px"><label class="bodyStrong" for="amt">Amount to fund (USD)</label>'
+      '<span class="tcx-num" style="white-space:nowrap"><span class="caption tcx-secondary">Available balance </span><span class="bodyStrong">$1,250.00</span></span></div>'
+      '<div class="tcx-inputwrap"><span class="tcx-inputwrap__prefix body tcx-num">$</span><input class="tcx-input tcx-num" id="amt" inputmode="decimal" autocomplete="off" value="100.00" aria-describedby="amt-h"></div></div>'
+      f'<div class="tcx-chips tcx-chips--fit" role="radiogroup" aria-label="Quick amounts">{chips}</div>'
+      f'<div class="tcx-row" style="gap:6px;flex-wrap:nowrap;align-items:flex-start"><span class="tcx-secondary" style="display:grid;margin-top:-1px">{ic("info","14")}</span><span class="caption tcx-secondary" id="amt-h">A 1% funding fee applies to amounts above $100.</span></div>')
+def rq_terms(checked=True):
+    box=f'<span class="tcx-check__box" style="margin-top:2px" aria-hidden="true">{ic("check","14") if checked else ""}</span>'
+    return (f'<div class="tcx-check"><label class="tcx-check__row tcx-press" for="terms" style="align-items:flex-start;padding:8px 0"><input type="checkbox" class="tcx-check__input" id="terms"{" checked" if checked else ""} required aria-required="true">'
+            f'{box}<span class="body">I agree to the TENCOINX <a class="tcx-link-u" href="#">card terms and conditions</a>. I have read and understood the fees and the card usage policy.</span></label></div>')
+def rq_total(why=None):
+    return (f'<section class="tcx-hero tcx-total" aria-label="What you pay"><div class="tcx-total__row"><span class="body">Card creation</span><span class="body tcx-num">$3.00</span></div>'
+            '<div class="tcx-total__row"><span class="body">Card funding</span><span class="body tcx-num">$100.00</span></div>'
+            '<div class="tcx-total__row"><span class="body">Funding fee</span><span class="body tcx-num">$0.00</span></div><div class="tcx-total__rule"></div>'
+            '<div class="tcx-total__row"><span class="bodyStrong">You pay</span><span class="display tcx-num tcx-gold" aria-live="polite">$103.00</span></div></section>')
+def request_body(kind='virtual',verified=True):
+    phys=kind=='physical'
+    net=choices('Card network',[choice('Visa','on',idn='n1'),choice('Mastercard','off',idn='n2'),
+          choice('Verve','off',idn='n3'),choice('AfriGO','off',idn='n4')],2)
+    typ=choices('Card type',[choice('Virtual card','off' if phys else 'on','Get it instantly. Online payments only.',lead='laptop',idn='t1'),
+          choice('Physical card','on' if phys else 'off','Delivered to your address. Use it in stores and online.',lead='card',idn='t2')])
+    why='<p class="caption tcx-secondary" id="rq-why" style="margin:0;text-align:center">'+('Next step: your delivery address.' if verified and phys else 'Verify your identity to continue.')+'</p>' if (phys or not verified) else ''
+    btn=(f'<button class="tcx-btn tcx-btn--primary tcx-btn--block tcx-press"{"" if verified else " aria-disabled=\"true\""}{" aria-describedby=\"rq-why\"" if why else ""}>Continue{ic("arrowright","18")}</button>')
+    intro='<p class="body tcx-secondary" style="margin:0">Create a virtual card for online payments, or a physical card for stores. Pay for it from your TENCOINX balance.</p>'
+    return (screenbar('Request a card',None,end=ibtn('help','Help with cards'))+intro+rq_fees()+rq_verify(verified)
+            +'<div style="display:flex;flex-direction:column;gap:12px">'+rq_select('Card country','cc','globe','United States (US)')+rq_select('Card currency','cur','coins','US dollar (USD)','The currency decides which networks you can choose.')+'</div>'
+            +GAP+sec_id('Card network')+net+GAP+sec_id('Card type')+typ+GAP+rq_fund()+rq_terms()+rq_total()+btn+why)
+rq=screens([(request_body(),None,'dark',None,{'bar':False}),(request_body(),None,'light',None,{'bar':False}),
+            (request_body('physical'),None,'dark','physical card chosen, the button leads to the address step',{'bar':False}),
+            (request_body(verified=False),None,'light','not verified yet',{'bar':False})])
+C['CardRequestScreen']=(doc('Screens',1900,'Card request screen',rq,wide=True,themed=False),
+'''# CardRequestScreen
+
+Where the user chooses a card and pays for it. Built from the CEO's reference (`references/ceo-2026-12-13/card-request.jpg`) in our night vault, not its purple. Reached from the add button on the Cards screen, so it has no tab bar.
+
+**Designed only: there is no card issuer and no backend yet. The fees shown ($3.00 to create, 1% on funding above $100, $1.00 for a declined payment) are the reference's figures. They are not rules.** The server must send every fee, limit and available option, and the total is always computed on the server.
+
+**Primary action:** "Continue". The screen's one gold border is the "You pay" total, the one figure the screen is about.
+
+**Components:** ScreenBar (back, "Request a card", a help button), a one-sentence intro, SectionHeader, StatStrip (the fees, three cells), NoticeCard (verification), Input (the two selects and the amount, with a `$` prefix), ChoiceTile in two radiogroups (network, type), FilterChip (the $50, $100, $200 and $500 quick amounts, one choice), a checkbox, the HeroCard shell (the total), and Button.
+
+**Top to bottom (the reference's order)**
+1. **Fees:** card creation $3.00, funding fee 1% (on amounts above $100), declined payment $1.00, and one line that says when the declined fee applies. The reference's long note under the third figure is this line.
+2. **Verification:** "Identity verified. You can request a card." with a "Verified" StatusChip. When the user is not verified it becomes "Verify your identity to get a card" and opens KYC (fourth phone).
+3. **Card country** and **Card currency**: two selects that open a picker sheet. A line under the currency says "The currency decides which networks you can choose."
+4. **Card network:** Visa, Mastercard, Verve, AfriGO, two to a row.
+5. **Card type:** Virtual card ("Get it instantly. Online payments only.") and Physical card ("Delivered to your address. Use it in stores and online.").
+6. **Fund your card:** "Amount to fund (USD)" with the available balance, the quick amounts, and "A 1% funding fee applies to amounts above $100."
+7. **Terms:** "I agree to the TENCOINX card terms and conditions. I have read and understood the fees and the card usage policy."
+8. **You pay** (new, see below), then **Continue**.
+
+**Added to the reference: the total.** The reference asks the user to continue without saying what they will be charged. Directly above Continue the total lists card creation $3.00, card funding $100.00 and funding fee $0.00, and "You pay $103.00" in `display` and `primaryLight`. It updates as the amount, network or type change. It is the screen's hero, so it carries the `primaryBorder` (and `shadow-hero` in light mode). Nobody should pay without seeing the total.
+
+**Corrections to the reference**
+- **Virtual is online only**, and the tile says so. "In-store" is not used for a virtual card.
+- **Networks depend on the currency and the issuer.** A network the server says is unavailable is shown disabled with its reason, worded neutrally: "Not available for USD cards". ChoiceTile shows the disabled tile. If the choice made earlier becomes unavailable (the user changes currency), the selection moves to the first available network and a status message says so.
+- Sentence case: "Card network", "Card type", "Amount to fund", "Virtual card". The reference's "Card Request", "Card Network (Brand)" and "Fund Your Card" are not used.
+- Also: the reference says "Your TENCOINX Balance"; here it is "Available balance", which is what the user can spend on the card.
+
+**Other departures from the reference**
+- **Network tiles are two to a row, not four.** There are no logos to put in them (we never draw the networks' marks) and a disabled tile needs room for its reason.
+- **Card type tiles are full-width rows,** not side by side, so the description is 13 pt.
+- The reference's separate "View" link next to the terms is dropped: the underlined "card terms and conditions" opens them, as on Create account.
+- The quick amounts are one choice, so they are a FilterChip radiogroup. The amount field is an Input with a `$` prefix, not the large AmountInput: that display is for a money flow where the amount is the hero, and here the total is.
+- A help button replaces the reference's "?" ring. The reference's small card illustration under the title is dropped, so the PaymentCard stays the only card artwork in the flow.
+
+**Behaviour**
+- Continue is enabled only when the user is verified, the terms are ticked, and the amount is valid. While it is disabled it still responds to a press and says what is missing. The reason is also written under the button ("Verify your identity to continue.").
+- For a virtual card, Continue goes to a confirmation that asks for the PIN, then charges. For a physical card it goes to the delivery address (CardDeliveryScreen) first; the third phone shows the line "Next step: your delivery address." under the button.
+- The funding amount is checked against the available balance: "You have $1,250.00 available. Enter $1,250.00 or less." The server's minimum and maximum come from the issuer.
+- Every field keeps what the user entered when anything fails.
+
+**States**
+- **Phones shown:** dark; light; dark with Physical chosen; light with the user not verified (the notice, a dimmed Continue and the reason).
+- **Loading:** skeletons for the fees, the verification notice and the two selects; the tiles and the form wait for the options. Continue is disabled.
+- **Error:** an ErrorBanner above the fees ("The card options didn't load. Check your connection, then try again.") with Retry; nothing is enabled until the options load.
+- **Offline:** the slim offline banner; Continue is disabled with "You're offline."
+- **Success:** the confirmation and PIN step that follows, then the new card on the Cards screen. Not drawn here.
+
+**Accessibility:** the two groups are radiogroups with labels; the selects are comboboxes with the visible label in their name; the checkbox's label is the whole sentence; the total is a live region so a screen reader hears the new figure; the disabled Continue is linked to its reason.
+
+**Data each screen needs** (none of it exists today)
+- Fees: card creation, funding fee (rate and the amount it starts above) and declined payment fee, per card kind and network.
+- The countries and currencies the issuer supports, and for each choice the networks and card kinds that are available, with a reason for any that are not.
+- The user's verification state and their available balance.
+- Funding minimum and maximum, the card terms (a link and a version), and a quote endpoint that returns the total.
+- A create-card request that takes an idempotency key, because it moves money.
+''')
+
+# ---- Delivery address ---------------------------------------------------------------------
+def dl_label(text,idn,req=True,opt=False):
+    return su_label(text,idn,req,opt)
+def dl_input(idn,icon,attrs,value=None,err=None,hint=None,clear=False,readonly=False,req=True):
+    desc=f' aria-describedby="{idn}-e"' if err else (f' aria-describedby="{idn}-h"' if hint else '')
+    v=f' value="{value}"' if value is not None else ''
+    inv=' aria-invalid="true"' if err else ''
+    rq=' required aria-required="true"' if req and not readonly else ''
+    ro=' readonly aria-readonly="true"' if readonly else ''
+    end=''
+    if clear: end=f'<button type="button" class="tcx-inputwrap__eye tcx-press" aria-label="Clear street address">{ic("circlex","18")}</button>'
+    if readonly: end=f'<span class="tcx-inputwrap__lead" style="padding:0 var(--space-md) 0 0">{ic("lock","16")}</span>'
+    return (f'<div class="tcx-inputwrap tcx-inputwrap--icon"{" data-invalid=\"true\"" if err else ""}{" data-readonly=\"true\"" if readonly else ""}><span class="tcx-inputwrap__lead">{ic(icon,"18")}</span>'
+            f'<input class="tcx-input" id="{idn}" {attrs}{v}{inv}{rq}{ro}{desc}>{end}</div>')
+def dl_select(idn,icon,label,value,placeholder,err=None):
+    empty=value is None; txt=placeholder if empty else value
+    d=f' aria-describedby="{idn}-e"' if err else ''
+    inv=' aria-invalid="true"' if err else ''
+    return (f'<div class="tcx-inputwrap tcx-inputwrap--icon"{" data-invalid=\"true\"" if err else ""}><span class="tcx-inputwrap__lead">{ic(icon,"18")}</span>'
+            f'<button type="button" class="tcx-select tcx-press" id="{idn}" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-required="true" aria-label="{label}, {"nothing chosen" if empty else value}"{inv}{d}{" data-empty=\"true\"" if empty else ""}>'
+            f'<span class="body tcx-ellipsis">{txt}</span>{ic("chevdown","16")}</button></div>')
+def delivery_form(errors=False):
+    e=errors
+    name=su_field('Full name','dn',dl_input('dn','userround','autocomplete="name"','Emma Paul',readonly=True,hint="This is the name on your verified ID, so it can't be changed here."),req=False,hint="This is the name on your verified ID, so it can't be changed here.")
+    ph=su_field('Phone number','dp',su_phone('dp','812 345 67' if e else '812 345 6789','Enter all 10 digits after +234.' if e else None),err='Enter all 10 digits after +234.' if e else None)
+    country=su_field('Country','dc',dl_select('dc','globe','Country','Nigeria',None))
+    state=su_field('State','ds',dl_select('ds','mappin','State','Lagos',None))
+    city=su_field('City or LGA','dl',dl_select('dl','building','City or LGA',None if e else 'Ikeja','Choose a city or LGA','Choose a city or LGA in Lagos.' if e else None),err='Choose a city or LGA in Lagos.' if e else None)
+    street=su_field('Street address','da',dl_input('da','home','autocomplete="street-address" autocapitalize="words"','Plot 12' if e else 'Plot 12, Allen Avenue, Ikeja, Lagos',err=bool(e),clear=True),err='Add the street and area so the courier can find you.' if e else None)
+    note=su_field('Delivery note','dt',dl_input('dt','pencil','autocomplete="off" maxlength="120"','Near GTBank, house with a black gate.',hint=True,req=False),req=False,opt=True,hint='Landmarks help the courier find you.')
+    switch=('<div class="tcx-notice"><span class="tcx-notice__well">'+ic('help')+'</span><span class="tcx-notice__text"><span class="headline" id="help-l" style="display:block">Activation help (Optional)</span>'
+            '<span class="caption tcx-secondary" id="help-d">Get help activating and setting up your card when it arrives.</span></span>'
+            '<button type="button" class="tcx-switch tcx-press" role="switch" aria-checked="true" aria-labelledby="help-l" aria-describedby="help-d"><span class="tcx-switch__track"></span></button></div>')
+    return f'<form class="tcx-form" aria-label="Delivery address" novalidate onsubmit="return false">{name}{ph}{country}{state}{city}{street}{note}{switch}</form>'
+def delivery_body(errors=False):
+    return (screenbar('Delivery address',None,end=ibtn('help','Get help'))
+            +'<p class="body tcx-secondary" style="margin:0">Tell us where to deliver your physical card.</p>'
+            +static_notice('truck','Physical card delivery','We deliver your card to the address below.')
+            +delivery_form(errors)
+            +static_notice('clock','Delivery time','2 to 5 business days within Nigeria.')
+            +f'<button class="tcx-btn tcx-btn--primary tcx-btn--block tcx-press">{ic("check","18")}Confirm address</button>')
+dv=screens([(delivery_body(),None,'dark',None,{'bar':False}),(delivery_body(),None,'light',None,{'bar':False}),(delivery_body(True),None,'dark','with errors after Confirm address, every field keeps its text',{'bar':False})])
+C['CardDeliveryScreen']=(doc('Screens',1500,'Card delivery screen',dv,wide=True,themed=False),
+'''# CardDeliveryScreen
+
+Where to send a physical card. It is the step after the user chooses "Physical card" on the request screen, so it has no tab bar. Built from the CEO's reference (`references/ceo-2026-12-13/delivery-address.jpg`) in our night vault, not its purple.
+
+**Designed only: there is no card issuer and no backend yet. The delivery time shown ("2 to 5 business days within Nigeria") is the reference's figure and must come from the server, per country.**
+
+**Primary action:** "Confirm address", with a check.
+
+**Components:** ScreenBar (back, "Delivery address", a help button), a one-sentence intro, NoticeCard (twice, neither navigates, so no chevron), Input (read-only name, phone with country code, street address with a clear button, a note), the select field (country, state, city or LGA), a switch row, and Button. The reference's two icons beside the title (a card, a box and a pin) are left out so the screen has no second piece of artwork.
+
+**Top to bottom (the reference's order)**
+1. Notice: "Physical card delivery. We deliver your card to the address below."
+2. **Full name** (read-only), **Phone number** with a country code, **Country**, **State**, **City or LGA**, **Street address** with a clear button, and **Delivery note** (Optional).
+3. **Activation help** (Optional) with a switch.
+4. Notice: "Delivery time. 2 to 5 business days within Nigeria."
+5. **Confirm address.**
+
+**Corrections to the reference**
+- **"Installation service" is "Activation help."** A card is activated, not installed. The line under it reads "Get help activating and setting up your card when it arrives." The switch starts off; it is shown on so that its state can be seen. Whether the help costs anything is a product question (open).
+- **The name is the verified full name, read-only, with a reason.** The field shows "Emma Paul" with a lock and the line "This is the name on your verified ID, so it can't be changed here." The courier and the issuer must see the same name as the identity check. It is one full name, as everywhere in the app.
+- **Sentence case:** "Full name", "Phone number", "City or LGA", "Street address", "Delivery note", not "Full Name" and "State / Province". "Additional note" is "Delivery note".
+- "Estimated delivery time: 2 to 5 business days" is a plain NoticeCard, not a gold-outlined box. This screen's one emphasis is the Confirm address button, so a second gold edge would compete with it.
+
+**Behaviour**
+- Phone: the country button opens the country sheet (Nigeria first); the number is checked against that country's length. Country, State and City or LGA are pickers that open a searchable sheet. Choosing a State clears the City or LGA, which then asks to be chosen again; changing the Country clears both.
+- The street address has a clear button (44 hit area) that empties only that field and puts focus back in it.
+- Confirm address is never dimmed; it validates and shows the errors. Valid, it saves the address and goes to the confirmation and PIN step (not drawn). The address is saved to the user's profile, to be reused.
+- Every field keeps what was typed after an error. Focus moves to the first field with an error, and a status message says how many need attention.
+
+**States**
+- **Phones shown:** dark; light; dark with errors after pressing Confirm address: an incomplete phone number ("Enter all 10 digits after +234."), no City or LGA chosen ("Choose a city or LGA in Lagos.") and a street address that is too short ("Add the street and area so the courier can find you."). Each message sits under its field, is linked with `aria-describedby`, and the field has a `danger` border and keeps its text.
+- **Loading:** skeleton fields in the same layout while the saved address and the country list load. The button is disabled.
+- **Error:** a failed save shows an ErrorBanner above the button ("We couldn't save your address. Check your connection, then try again.") with Retry; the form keeps its values.
+- **Offline:** the slim offline banner; Confirm address is disabled with "You're offline."
+- **Not supported:** if the issuer does not deliver to the chosen country or state, the Country or State field shows the reason under it and the button stays available only for supported places.
+
+**Accessibility:** every field has a visible label linked to it; required fields end in a `danger` asterisk and carry `required`; the read-only name is `aria-readonly` and its reason is its description; the switch is a `switch` with a label and a description, and a 44 hit area; the pickers are comboboxes with the value in their name.
+
+**Data each screen needs** (none of it exists today)
+- The verified full name and phone number from the profile.
+- The countries, states and cities or LGAs the issuer delivers to, and the delivery time per place.
+- A delivery-address payload: phone with country code, country, state, city or LGA, street address, optional note, and the activation-help choice. Where the issuer needs separate name parts, the backend derives them from the verified full name; the app never splits it.
+- Address validation and its error messages from the server.
 ''')
 
 # ---- Cover: the same artwork in both themes -----------------------------------------

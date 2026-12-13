@@ -34,9 +34,9 @@
     "sections": []
   },
   "lastChange": {
-    "at": "2026-12-11T13:30:00Z",
+    "at": "2026-12-13T23:33:40Z",
     "by": "Claude",
-    "note": "Create account rebuilt to the CEO's sign-up reference: one Full name field, phone with country code, email, optional invitation code, password and confirm, two required agreements, Continue; dark and light.",
+    "note": "Card screens added from the CEO references of 13 December: Cards, Request a card and Delivery address, with the PaymentCard and ChoiceTile components. Designed only. Selected filter chips now show as selected.",
     "via": "Claude Code"
   }
 }
