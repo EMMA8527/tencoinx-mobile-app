@@ -41,7 +41,7 @@ export interface PinStepProps {
 
 /** A returning customer: the PIN, or the phone's biometrics when it opens a session that is still running. */
 export function PinStep({ notice, onSignedIn, onUsePassword, onAccountForgotten, locked }: PinStepProps) {
-  const { loginWithPin, clearLocalAppData } = useAuth();
+  const { loginWithPin, unlockWithPin, clearLocalAppData } = useAuth();
   const { height } = useWindowDimensions();
   const lastEmail = useLastEmail();
   const request = useAuthRequest();
@@ -51,7 +51,7 @@ export function PinStep({ notice, onSignedIn, onUsePassword, onAccountForgotten,
   useClearSecrets(useCallback(() => setPin(''), []));
 
   const submit = async (value: string) => {
-    const reply = await request.run(() => loginWithPin(value));
+    const reply = await request.run(() => (locked ? unlockWithPin(value) : loginWithPin(value)));
     setPin('');
     if (reply?.success) onSignedIn?.();
   };

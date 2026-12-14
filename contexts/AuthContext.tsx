@@ -68,7 +68,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   const [hasAcceptedCardTerms, setHasAcceptedCardTermsState] =
     useState<boolean>(false);
   const [logoutLoading, setLogoutLoading] = useState<boolean>(false);
-  /** Goes up with every new session, an unlock with the PIN included. */
+  /** Goes up with every new session. An unlock keeps the one there is. */
   const [sessionCount, setSessionCount] = useState<number>(0);
   /** The session in use, known at once while storage is still writing. Null while signed out or launching. */
   const currentToken = useRef<string | null>(null);
@@ -211,7 +211,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         if (token && storedUser) {
           setUser(normalizeUser(JSON.parse(storedUser)));
 
-          // Away too long: the account is loaded once the customer has opened the lock (`loginWithPin`, `unlock`)
+          // Away too long: the account is loaded once the customer has opened the lock (`unlockWithPin`, `unlock`)
           appLock.restore(lastInputAt);
           if (isLocked()) {
             settled = false;
@@ -348,6 +348,42 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     [refreshUserProfile, startSession, userProfile],
   );
 
+  /** Opens the lock on the session the phone already has. Also finishes a launch that began behind the lock. */
+  const resumeSession = useCallback((token: string, profile: MeResponse) => {
+    currentToken.current = token;
+    setUserProfile(profile);
+    setIsAuthenticated(true);
+    setIsLoading(false);
+    appLock.open();
+  }, []);
+
+  /**
+   * The PIN on the lock. It opens the session that is still running; when the server has ended that one, the same PIN logs
+   * in again, so the customer types it once.
+   */
+  const unlockWithPin = useCallback(
+    async (pin: string): Promise<{ success: boolean; message?: string }> => {
+      const token = await secureStorage.getItem(STORAGE_KEYS.TOKEN);
+      const before = appLock.getState();
+      const ended = before.status === "locked" && before.sessionEnded;
+      if (!token || ended) return loginWithPin(pin);
+      try {
+        await api.auth.unlock(token, pin);
+        // Behind the lock of a running app the profile is already there; a newer one follows
+        const profile = userProfile ?? (await api.user.me(token));
+        // Logged out meanwhile: there is nothing left to open
+        if (appLock.getState().status !== "locked") return { success: true };
+        resumeSession(token, profile);
+        if (userProfile !== null) void refreshUserProfile();
+        return { success: true };
+      } catch (err) {
+        if (err instanceof SessionEndedError) return loginWithPin(pin);
+        return { success: false, message: err instanceof Error ? err.message : undefined };
+      }
+    },
+    [loginWithPin, refreshUserProfile, resumeSession, userProfile],
+  );
+
   /**
    * Opens the lock after the phone has confirmed the customer. It cannot start a session: one the server has ended stays
    * locked and asks for the PIN. With no answer (offline) the app opens, and every request is still the server's to judge.
@@ -357,22 +393,21 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     const check: SessionCheck = token ? await checkSession(token) : { state: "ended" };
     const lock = appLock.getState();
     if (lock.status !== "locked" || lock.sessionEnded) return;
-    if (check.state === "ended") {
+    if (check.state === "ended" || !token) {
       appLock.endSession();
       return;
     }
     if (check.state === "alive") {
-      currentToken.current = token;
-      setUserProfile(check.profile);
-      setIsAuthenticated(true);
-      setIsLoading(false);
-    } else if (isLoading) {
+      resumeSession(token, check.profile);
+      return;
+    }
+    if (isLoading) {
       // Launching: load the account again, which offers another try when the server cannot be reached
       setLaunchFailed(false);
       setLaunchAttempt((attempt) => attempt + 1);
     }
     appLock.open();
-  }, [isLoading]);
+  }, [isLoading, resumeSession]);
 
   const verifyLogin = useCallback(
     async (
@@ -596,6 +631,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       clearLocalAppData,
       login,
       loginWithPin,
+      unlockWithPin,
       verifyLogin,
       unlock,
       sessionCount,
@@ -637,6 +673,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       clearLocalAppData,
       login,
       loginWithPin,
+      unlockWithPin,
       verifyLogin,
       unlock,
       sessionCount,

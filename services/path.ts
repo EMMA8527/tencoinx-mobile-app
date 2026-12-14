@@ -2,6 +2,7 @@ export const auth = {
   signup: "/api/auth/signup",
   login: "/api/auth/signin",
   loginPin: "/api/auth/signin/pin",
+  unlock: "/api/auth/unlock",
   verifyLogin: "/api/auth/signin/verify",
   forgotPassword: "/api/auth/forgot-password",
   resetPassword: "/api/auth/reset-password",

@@ -219,6 +219,14 @@ export const api = {
         body: JSON.stringify({ userId, pin }),
       }),
 
+    /** Checks the PIN on a session that is still running. Starts no new one. */
+    unlock: (token: string, pin: string) =>
+      request<StatusResponse>(auth.unlock, {
+        method: "POST",
+        token,
+        body: JSON.stringify({ pin }),
+      }),
+
     verifyLogin: (userId: string, code: string) =>
       request<StatusResponse & AuthVerifyResponse>(auth.verifyLogin, {
         method: "POST",

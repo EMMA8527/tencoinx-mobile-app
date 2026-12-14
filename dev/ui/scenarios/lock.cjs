@@ -6,7 +6,10 @@ const { me, user, overview } = require('../fixtures.cjs');
 const withdrawals = require('./withdraw.cjs').api;
 
 const MINUTE = 60_000;
+/** Opens the session there is. `PIN` starts a new one, only when that session has ended. */
+const UNLOCK = 'POST /auth/unlock';
 const PIN = 'POST /auth/signin/pin';
+const UNLOCKED = { success: true, data: { expiresAt: '2099-01-01T00:00:00.000Z' } };
 const OVERVIEW = 'GET /user/overview';
 const WITHDRAW = 'POST /pay/withdraw';
 const form = '/pay/withdraw-fiat?code=NGN&symbol=%E2%82%A6';
@@ -52,6 +55,7 @@ const session = () => {
       [OVERVIEW]: guarded({ data: overview }),
       'GET /profile/*': guarded({ data: [] }),
       'GET /crypto/*': guarded({ data: [] }),
+      [UNLOCK]: guarded(UNLOCKED),
       [PIN]: () => { alive = true; return { success: true, user: me, accessToken: 'token-2' }; },
     },
   };
@@ -97,11 +101,13 @@ const shots = [
   } },
   { name: 'over-sheet', route: form, act: async (page) => { await toPinSheet(page); await idle(page); await page.keyboard.press('Escape'); await settle(page); check('back does nothing', await isLocked(page)); } },
   { name: 'over-sheet-unlocked', route: form, act: async (page) => { await toPinSheet(page); await idle(page); await unlock(page); } },
-  { name: 'form-kept', route: form, act: async (page) => {
+  { name: 'form-kept', route: form, act: async (page, calls) => {
     await page.getByTestId('amount').fill('5000');
+    const token = await stored(page, 'tcx_token');
     await idle(page);
     await unlock(page);
     check('the amount is still there', (await amount(page)).replace(',', '') === '5000');
+    check('on the same session, with no new log-in', calls[UNLOCK] === 1 && !calls[PIN] && token !== null && (await stored(page, 'tcx_token')) === token);
   } },
   { name: 'away-covered', route: '/', act: async (page) => {
     await visibility(page, 'hidden');
@@ -119,10 +125,10 @@ const shots = [
     await unlock(page);
     check(`the withdrawal was sent once (${calls[WITHDRAW]})`, calls[WITHDRAW] === 1);
   } },
-  { name: 'wrong-pin', route: '/', api: { [PIN]: refused(401, 'Invalid credentials.') }, act: async (page) => { await idle(page); await typePin(page); check('still locked', await isLocked(page)); } },
-  { name: 'lockout', route: '/', api: { [PIN]: refused(429, 'Too many incorrect PIN attempts. Try again in 12 minutes.') }, act: async (page) => { await idle(page); await typePin(page); } },
-  { name: 'pin-off', route: '/', api: { [PIN]: refused(403, 'PIN sign-in is locked after too many incorrect attempts. Sign in with your password and email code to unlock it.') }, act: async (page) => { await idle(page); await typePin(page); } },
-  { name: 'offline', route: '/', api: { [PIN]: 'offline' }, act: async (page) => { await idle(page); await typePin(page); } },
+  { name: 'wrong-pin', route: '/', api: { [UNLOCK]: refused(401, 'Incorrect transaction PIN') }, act: async (page, calls) => { await idle(page); await typePin(page); check('still locked, and no log-in was tried', (await isLocked(page)) && !calls[PIN]); } },
+  { name: 'lockout', route: '/', api: { [UNLOCK]: refused(429, 'Too many incorrect PIN attempts. Try again in 12 minutes.') }, act: async (page) => { await idle(page); await typePin(page); } },
+  { name: 'pin-off', route: '/', api: { [UNLOCK]: refused(403, 'PIN sign-in is locked after too many incorrect attempts. Sign in with your password and email code to unlock it.') }, act: async (page) => { await idle(page); await typePin(page); } },
+  { name: 'offline', route: '/', api: { [UNLOCK]: 'offline' }, act: async (page) => { await idle(page); await typePin(page); } },
   { name: 'password-light', route: form, dark: false, act: async (page) => { await idle(page); await page.getByTestId('login-use-password').click(); await settle(page); } },
   { name: 'password-code', route: form, api: {
     'POST /auth/signin': { success: true, userId: me.id },
@@ -228,13 +234,13 @@ const shots = [
     await page.getByTestId('amount').fill('5000');
     await forward(page, 5 * MINUTE + 1000);
     await settle(page, 1800);
-    check('Face ID opened the same form by itself, with no log-in', !(await isLocked(page)) && (await amount(page)).replace(',', '') === '5000' && !calls[PIN]);
+    check('Face ID opened the same form by itself, with no log-in', !(await isLocked(page)) && (await amount(page)).replace(',', '') === '5000' && !calls[PIN] && !calls[UNLOCK]);
   } },
   { name: 'face-missed', route: '/', storage: face('no'), act: async (page) => {
     page.on('console', (entry) => { if (entry.text().startsWith('devFace')) console.log('  ', entry.text()); });
     await forward(page, 5 * MINUTE + 1000); await settle(page, 1500); check('still locked', await isLocked(page));
   } },
-  { name: 'face-offline-pin-light', route: '/', dark: false, storage: face('no'), api: { [PIN]: 'offline' }, act: async (page) => { await forward(page, 5 * MINUTE + 1000); await settle(page, 1500); await typePin(page); } },
+  { name: 'face-offline-pin-light', route: '/', dark: false, storage: face('no'), api: { [UNLOCK]: 'offline' }, act: async (page) => { await forward(page, 5 * MINUTE + 1000); await settle(page, 1500); await typePin(page); } },
   { name: 'face-session-ended', route: '/', storage: face('yes'), api: endedFace.api, act: async (page) => {
     endedFace.end();
     await forward(page, 5 * MINUTE + 1000); await settle(page, 2000);
@@ -242,10 +248,10 @@ const shots = [
   } },
   { name: 'face-cold', route: '/', wait: 4000, storage: ago(6 * MINUTE, face('yes')), act: async (page) => check('opened by itself', !(await isLocked(page)) && path(page) === '/') },
   { name: 'face-cold-offline', route: '/', wait: 5000, storage: ago(6 * MINUTE, face('yes')), api: { 'GET /user/me': 'offline' } },
-  { name: 'face-pin-off', route: '/', storage: face('no'), api: { [PIN]: refused(403, 'PIN sign-in is locked after too many incorrect attempts. Sign in with your password and email code to unlock it.') }, act: async (page) => { await forward(page, 5 * MINUTE + 1000); await settle(page, 1500); await typePin(page); } },
+  { name: 'face-pin-off', route: '/', storage: face('no'), api: { [UNLOCK]: refused(403, 'PIN sign-in is locked after too many incorrect attempts. Sign in with your password and email code to unlock it.') }, act: async (page) => { await forward(page, 5 * MINUTE + 1000); await settle(page, 1500); await typePin(page); } },
 ];
 
 module.exports = {
-  api: { ...withdrawals, [PIN]: { success: true, user: me, accessToken: 'token-2' }, 'POST /user/logout': { success: true }, 'PUT /profile/push-notification-token': { data: {} } },
+  api: { ...withdrawals, [UNLOCK]: UNLOCKED, [PIN]: { success: true, user: me, accessToken: 'token-2' }, 'POST /user/logout': { success: true }, 'PUT /profile/push-notification-token': { data: {} } },
   shots: shots.map((shot) => ({ clock: true, ...shot })),
 };

@@ -36,6 +36,7 @@ const api = {
   ...Object.assign({}, ...Object.values(areas).map((area) => without(area, ME, 'GET /user/overview'))),
   [ME]: me,
   // Opens the lock after 5 minutes without a touch
+  'POST /auth/unlock': { success: true, data: { expiresAt: '2099-01-01T00:00:00.000Z' } },
   'POST /auth/signin/pin': { success: true, user: me, accessToken: 'mock-token' },
   'GET /user/overview': { data: overview },
   'GET /market/tickers': { success: true, total: tickers.length, start: 1, limit: 100, data: tickers },
