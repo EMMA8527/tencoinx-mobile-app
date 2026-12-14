@@ -70,6 +70,12 @@ export function maskEmail(email: string): string {
   return `${email[0]}•••${email.slice(at)}`;
 }
 
+export const SWITCH_ACCOUNT_TITLE = 'Use another account?';
+
+export function switchAccountBody(account: string): string {
+  return `This phone will forget ${account} and its app settings. The account itself stays as it is: log in with its email and password at any time.`;
+}
+
 export const PASSWORD_RULE = '8 or more characters, with a letter and a number.';
 const PASSWORD_MIN = 8;
 const PASSWORD_MAX = 72;

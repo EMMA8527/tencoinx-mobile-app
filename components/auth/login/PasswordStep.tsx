@@ -8,12 +8,12 @@ import { Button } from '@/components/ui/Button';
 import { InfoLine } from '@/components/ui/InfoLine';
 import { TextField } from '@/components/ui/TextField';
 import { AuthScreen } from './AuthScreen';
-import { emailProblem, normalizeEmail } from './authText';
+import { emailProblem, maskEmail, normalizeEmail } from './authText';
 import { FailureBanner, RequestStatus } from './RequestNotes';
 import { SignUpLink } from './SignUpLink';
 import { useAuthRequest } from './useAuthRequest';
 import { useClearSecrets } from './useClearSecrets';
-import { readLastEmail } from './useRememberedAccount';
+import { readLastEmail } from './useLastEmail';
 
 export interface PasswordStepProps {
   email: string;
@@ -25,6 +25,8 @@ export interface PasswordStepProps {
   onUsePin?: () => void;
   /** The password was right and a code is on its way. */
   onCodeSent: (sent: { userId: string; password: string }) => void;
+  /** Set when this step opens the lock: `email` is fixed, and leaving for the password reset logs out first. */
+  locked?: { onForgotPassword: () => void };
 }
 
 /** `login` answers with untyped data; a reply without a user id cannot be continued. */
@@ -40,6 +42,7 @@ export function PasswordStep({
   passwordNeededAgain,
   onUsePin,
   onCodeSent,
+  locked,
 }: PasswordStepProps) {
   const { login, clearLocalAppData } = useAuth();
   const router = useRouter();
@@ -78,8 +81,12 @@ export function PasswordStep({
 
   return (
     <AuthScreen
-      title="Log in"
-      body="Enter your password, then the code we email you."
+      title={locked ? 'Use your password' : 'Log in'}
+      body={
+        locked
+          ? `Enter the password for ${maskEmail(email)}, then the code we email you.`
+          : 'Enter your password, then the code we email you.'
+      }
       busy={request.busy}
       errorFocusSignal={errorSignal}
       testID="login-password"
@@ -89,30 +96,32 @@ export function PasswordStep({
       {passwordNeededAgain && !request.failure ? (
         <InfoLine icon={Lock} text="We don't keep your password. Type it again to get a new code." />
       ) : null}
-      <TextField
-        label="Email address"
-        required
-        icon={Mail}
-        value={email}
-        onChangeText={(text) => {
-          onEmailChange(text);
-          setErrors((current) => ({ ...current, email: undefined }));
-        }}
-        onBlur={() => {
-          if (email.trim() !== '') setErrors((current) => ({ ...current, email: emailProblem(email) }));
-        }}
-        error={errors.email}
-        placeholder="Enter your email address"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="email"
-        textContentType="username"
-        returnKeyType="next"
-        submitBehavior="submit"
-        onSubmitEditing={() => passwordRef.current?.focus()}
-        testID="login-email"
-      />
+      {locked ? null : (
+        <TextField
+          label="Email address"
+          required
+          icon={Mail}
+          value={email}
+          onChangeText={(text) => {
+            onEmailChange(text);
+            setErrors((current) => ({ ...current, email: undefined }));
+          }}
+          onBlur={() => {
+            if (email.trim() !== '') setErrors((current) => ({ ...current, email: emailProblem(email) }));
+          }}
+          error={errors.email}
+          placeholder="Enter your email address"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="username"
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => passwordRef.current?.focus()}
+          testID="login-email"
+        />
+      )}
       <TextField
         ref={passwordRef}
         label="Password"
@@ -139,7 +148,7 @@ export function PasswordStep({
         <Button
           label="Forgot password?"
           variant="text"
-          onPress={() => router.push('/auth/forgot-password')}
+          onPress={locked ? locked.onForgotPassword : () => router.push('/auth/forgot-password')}
           style={styles.forgot}
           disabled={request.busy}
           testID="login-forgot"
@@ -153,7 +162,7 @@ export function PasswordStep({
         disabled={request.waitSeconds > 0}
         testID="login-submit"
       />
-      <SignUpLink disabled={request.busy} />
+      {locked ? null : <SignUpLink disabled={request.busy} />}
     </AuthScreen>
   );
 }

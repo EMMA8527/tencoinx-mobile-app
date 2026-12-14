@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/contexts/ThemeContext';
 import type { ThemeColorKey } from '@/constants/colors';
 import { layout, radii, spacing } from '@/constants/layout';
+import { useIsCovered } from '@/hooks/useAppLock';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { Text } from './Text';
 
@@ -40,7 +41,8 @@ const TONES: Record<ToastTone, { icon: LucideIcon; color: ThemeColorKey; haptic:
 
 /**
  * One short line that confirms an action or explains a blocked one. Screens call it through `useToast()`.
- * A new toast replaces the one showing. It sits under any open sheet, so close the sheet first.
+ * A new toast replaces the one showing. It sits under any open sheet, so close the sheet first. While the app is locked
+ * or in the app switcher it is neither shown nor read out: it waits.
  */
 export function showToast(message: string, options: ToastOptions = {}): void {
   void Haptics.notificationAsync(TONES[options.tone ?? 'info'].haptic);
@@ -52,6 +54,7 @@ export function ToastHost() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
+  const covered = useIsCovered();
   const [entry, setEntry] = useState<ToastEntry | null>(null);
   const presence = useRef(new Animated.Value(0)).current;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -81,7 +84,7 @@ export function ToastHost() {
   }, [hide, hold]);
 
   useEffect(() => {
-    if (!entry) return undefined;
+    if (!entry || covered) return undefined;
     // Android and web announce the live region below
     if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(entry.message);
     Animated.timing(presence, {
@@ -92,7 +95,7 @@ export function ToastHost() {
     }).start();
     hideLater();
     return hold;
-  }, [entry, hideLater, hold, presence]);
+  }, [covered, entry, hideLater, hold, presence]);
 
   const tone = TONES[entry?.tone ?? 'info'];
   const Icon = tone.icon;
@@ -101,7 +104,7 @@ export function ToastHost() {
   return (
     // Always mounted: a live region announces text added to it, not its own arrival
     <View role="status" accessibilityLiveRegion="polite" style={[styles.host, { top: insets.top + spacing.sm }]}>
-      {entry ? (
+      {entry && !covered ? (
         <Animated.View style={[styles.move, { opacity: presence, transform: [{ translateY }] }]}>
           <Pressable
             accessibilityRole={entry.onPress ? 'button' : 'text'}

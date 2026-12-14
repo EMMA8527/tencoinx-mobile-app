@@ -37,20 +37,22 @@ function findAnswer(api, method, pathname) {
 }
 
 async function shoot(browser, outDir, shot, shared) {
-  const { name, route, dark = true, width = 393, height = 852, wait = 2500, signedIn = true, act, storage = {}, reducedMotion = false } = shot;
+  const { name, route, dark = true, width = 393, height = 852, wait = 2500, signedIn = true, act, storage = {}, reducedMotion = false, clock = false } = shot;
   const api = { ...BASE_API, ...(shared.api || {}), ...(shot.api || {}) };
   const calls = {};
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: dark ? 'dark' : 'light', reducedMotion: reducedMotion ? 'reduce' : 'no-preference', locale: 'en-NG', timezoneId: 'Africa/Lagos' });
   try {
+    // `page.clock.fastForward(ms)` then moves the app's clock and timers
+    if (clock) await ctx.clock.install();
     await ctx.addInitScript(([u, theme, on, extra]) => {
       const set = (k, v) => localStorage.setItem(k, v);
       set('tcx_theme', theme);
       if (on) {
-        set('tcx_token', 'mock-token'); set('tcx_token_exp_at', String(Date.now() + 86400000 * 30)); set('tcx_user', JSON.stringify(u));
+        set('tcx_token', 'mock-token'); set('tcx_user', JSON.stringify(u));
         set('tcx_last_email', u.email); set('tcx_user_id', u.id); set('tcx_last_activity_at', String(Date.now()));
       }
       Object.entries(extra).forEach(([k, v]) => set(k, typeof v === 'string' ? v : JSON.stringify(v)));
-    }, [user, dark ? 'dark' : 'light', signedIn, { ...(shared.storage || {}), ...storage }]);
+    }, [user, dark ? 'dark' : 'light', signedIn, { ...(shared.storage || {}), ...(typeof storage === 'function' ? storage() : storage) }]);
 
     await ctx.route('**/*', async (r) => {
       const req = r.request();
@@ -86,7 +88,7 @@ async function shoot(browser, outDir, shot, shared) {
     await page.goto(`${BASE}${route}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await page.waitForFunction(() => (document.getElementById('root')?.innerText || '').trim().length > 0, null, { timeout: 90000 }).catch(() => console.log(`[${name}] the page stayed blank`));
     await page.waitForTimeout(wait);
-    if (act) { await act(page); await page.waitForTimeout(700); }
+    if (act) { await act(page, calls); await page.waitForTimeout(700); }
     const file = path.join(outDir, `${name}.png`);
     await page.screenshot({ path: file });
     console.log('saved', path.relative(ROOT, file), `at ${new URL(page.url()).pathname}`);

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, Modal, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
 import { CameraOff } from 'lucide-react-native';
@@ -12,6 +12,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
 import { Screen } from '@/components/ui/Screen';
 import { ScreenBar } from '@/components/ui/ScreenBar';
+import { ModalWindow } from '@/components/ui/ModalWindow';
 import { Text } from '@/components/ui/Text';
 
 export interface AddressScannerProps {
@@ -27,10 +28,10 @@ export interface AddressScannerProps {
 export function AddressScanner({ visible, networkName, onClose, onCode }: AddressScannerProps) {
   const reduceMotion = useReduceMotion();
   return (
-    <Modal visible={visible} animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
+    <ModalWindow visible={visible} animationType={reduceMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       {/* Its own component, so each opening starts fresh */}
       <ScannerBody networkName={networkName} onClose={onClose} onCode={onCode} />
-    </Modal>
+    </ModalWindow>
   );
 }
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import push, { type PushPermission } from '@/services/push';
+import { isLocked } from '@/services/lockDevice';
 import { pushDevice } from '@/services/pushDevice';
 
 /**
@@ -36,7 +37,7 @@ export function usePushPermission(): { permission: PushPermission | null; ask: (
     useCallback(() => {
       void read();
       const subscription = AppState.addEventListener('change', (state) => {
-        if (state === 'active') void read();
+        if (state === 'active' && !isLocked()) void read();
       });
       return () => subscription.remove();
     }, [read]),

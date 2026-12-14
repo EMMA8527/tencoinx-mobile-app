@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import secureStorage from "@/utils/secureStorage";
 import createContextHook from "@nkzw/create-context-hook";
 import { useApi } from "@/contexts/ApiContext";
+import { useAuth } from "@/contexts/AuthContext";
 
 // Well-known alert types (icons/colors/categories are defined for these). Backend
 // notification types from getNotifyTypes are used directly, so `type` also accepts
@@ -174,6 +175,14 @@ export const [NotificationProvider, useNotifications] = createContextHook(
       };
       void load();
     }, []);
+
+    // Logged out: the next customer on this phone must not see these, not even while their own list is empty
+    const { isAuthenticated, isLoading: authLoading } = useAuth();
+    useEffect(() => {
+      if (authLoading || isAuthenticated) return;
+      setAlerts([]);
+      void secureStorage.removeItem(STORAGE_KEY_ALERTS);
+    }, [authLoading, isAuthenticated]);
 
     // Replace local alerts with real backend notifications from getUserNotify.
     // Preserves local read state (by id) and locally-injected news alerts across

@@ -29,7 +29,7 @@ module.exports = {
 };
 ```
 
-Other fields: `height` (default 852; use more to see a long screen), `wait` (ms), `signedIn: false` for the sign-in screens, `storage` (localStorage entries), `reducedMotion`. An answer can be a function of `{ url, method, body, count }`.
+Other fields: `height` (default 852; use more to see a long screen), `wait` (ms), `signedIn: false` for the sign-in screens, `storage` (localStorage entries, or a function that returns them, for times counted from the shot's start), `reducedMotion`, `clock: true` (then `page.clock.fastForward(ms)` in `act` moves the app's clock and timers). `act` also gets the count of calls per endpoint. An answer can be a function of `{ url, method, body, count }`.
 
 The user, balances, settings and six coins are mocked already (`fixtures.cjs`). A request with no mock prints a line and gets an empty list. The tool prints the address it ended on: check that you weren't redirected.
 
@@ -39,6 +39,7 @@ The user, balances, settings and six coins are mocked already (`fixtures.cjs`). 
 cp dev/ui/routes/cards/zz-preview.tsx app/cards/        # cards.cjs
 cp dev/ui/routes/referral/zz-dev.tsx app/referral/      # referral.cjs
 cp dev/ui/routes/push/push.web.ts services/              # push.cjs: plays a phone's permission and pushes in the browser
+cp dev/ui/routes/lock/biometric.web.ts utils/        # lock.cjs, with push.web.ts: plays Face ID
 ```
 
 ## Click-through preview

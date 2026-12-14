@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "@/constants/api";
-import { ApiError, isSessionRefusal, refusalText } from "./apiError";
+import { ApiError, isSessionRefusal, refusalText, SessionEndedError } from "./apiError";
 import type { DeviceToken } from "./pushRegistrar";
 import { auth, bank, crypto as cryptoPaths, kyc, market as marketPaths, pay, platform, profile, user } from "./path";
 import {
@@ -29,46 +29,19 @@ interface ApiResponse<T = unknown> {
   error?: string; // legacy
 }
 
-interface AuthRefreshPayload {
-  accessToken?: string;
-  refreshToken?: string;
-  expiresAt?: string;
-}
-
-interface StoredAuthSession {
-  accessToken: string;
-  refreshToken: string;
-  expiresAt: string;
-}
-
-export const SESSION_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5minutes
-const ACTIVITY_WRITE_THROTTLE_MS = 5000;
 /** Money requests wait on payment providers, so they get longer than reads before the app stops waiting. */
 const READ_TIMEOUT_MS = 30_000;
 const WRITE_TIMEOUT_MS = 60_000;
 
-let refreshSessionPromise: Promise<StoredAuthSession | null> | null = null;
-let lastRecordedActivityAt = 0;
+type SessionRefusedListener = (token: string) => void;
+let sessionRefused: SessionRefusedListener = () => undefined;
 
-function getExpiryTimeMs(expiresAt?: string | null): number | null {
-  if (!expiresAt) return null;
-
-  const trimmed = expiresAt.trim();
-  const numericValue = Number(trimmed);
-
-  if (Number.isFinite(numericValue)) {
-    return numericValue < 1_000_000_000_000
-      ? numericValue * 1000
-      : numericValue;
-  }
-
-  const parsedDate = Date.parse(trimmed);
-  return Number.isNaN(parsedDate) ? null : parsedDate;
-}
-
-function hasSessionExpired(expiresAt?: string | null): boolean {
-  const expiryTime = getExpiryTimeMs(expiresAt);
-  return expiryTime !== null && expiryTime <= Date.now();
+/** Called with the token of every request whose session the server refused, also when several fail at once. */
+export function onSessionRefused(listener: SessionRefusedListener): () => void {
+  sessionRefused = listener;
+  return () => {
+    sessionRefused = () => undefined;
+  };
 }
 
 function unwrapApiResponse<T>(body: ApiResponse<T> | T): T {
@@ -84,44 +57,6 @@ function unwrapApiResponse<T>(body: ApiResponse<T> | T): T {
   return body as T;
 }
 
-function normalizeRefreshPayload(
-  payload: AuthRefreshPayload,
-  currentRefreshToken: string,
-): StoredAuthSession | null {
-  const accessToken = payload.accessToken;
-  const refreshToken = payload.refreshToken ?? currentRefreshToken;
-  const expiresAt = payload.expiresAt;
-
-  if (!accessToken || !refreshToken || !expiresAt) return null;
-
-  return {
-    accessToken,
-    refreshToken,
-    expiresAt: String(expiresAt),
-  };
-}
-
-async function hasRecentSessionActivity(): Promise<boolean> {
-  const lastActivityAt = await secureStorage.getItem(
-    STORAGE_KEYS.LAST_ACTIVITY_AT,
-  );
-  if (!lastActivityAt) return false;
-
-  const timestamp = Number(lastActivityAt);
-  return (
-    Number.isFinite(timestamp) &&
-    Date.now() - timestamp <= SESSION_IDLE_TIMEOUT_MS
-  );
-}
-
-export async function recordSessionActivity(): Promise<void> {
-  const now = Date.now();
-  if (now - lastRecordedActivityAt < ACTIVITY_WRITE_THROTTLE_MS) return;
-
-  lastRecordedActivityAt = now;
-  await secureStorage.setItem(STORAGE_KEYS.LAST_ACTIVITY_AT, String(now));
-}
-
 /** `fetch` that rejects with an AbortError when nothing came back in time. The server may still have acted on it. */
 async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
   const isRead = (init.method ?? "GET").toUpperCase() === "GET";
@@ -134,104 +69,13 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
   }
 }
 
-async function refreshAuthSessionOnce(): Promise<StoredAuthSession | null> {
-  const currentRefreshToken = await secureStorage.getItem(
-    STORAGE_KEYS.REFRESH_TOKEN,
-  );
-  if (!currentRefreshToken) return null;
-
-  const refreshPaths = [auth.refreshToken, "/api/auth/refresh"];
-  let lastError: ApiError | null = null;
-
-  for (const refreshPath of refreshPaths) {
-    const res = await fetchWithTimeout(`${API_BASE_URL}${refreshPath}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        refreshToken: currentRefreshToken,
-      }),
-    });
-
-    const body = (await res
-      .json()
-      .catch(() => ({}))) as ApiResponse<AuthRefreshPayload>;
-
-    if (!res.ok) {
-      lastError = new ApiError(
-        refusalText(body.message ?? body.error) ?? `Refresh failed: ${res.status}`,
-        res.status,
-      );
-      if (res.status === 404) continue;
-      throw lastError;
-    }
-
-    const nextSession = normalizeRefreshPayload(
-      unwrapApiResponse<AuthRefreshPayload>(body),
-      currentRefreshToken,
-    );
-
-    if (!nextSession) {
-      throw new Error("Refresh response is missing token data.");
-    }
-
-    await Promise.all([
-      secureStorage.setItem(STORAGE_KEYS.TOKEN, nextSession.accessToken),
-      secureStorage.setItem(
-        STORAGE_KEYS.REFRESH_TOKEN,
-        nextSession.refreshToken,
-      ),
-      secureStorage.setItem(STORAGE_KEYS.EXP_AT, nextSession.expiresAt),
-    ]);
-
-    return nextSession;
-  }
-
-  if (lastError) throw lastError;
-  return null;
-}
-
-export async function refreshAuthSession(): Promise<StoredAuthSession | null> {
-  if (!refreshSessionPromise) {
-    refreshSessionPromise = refreshAuthSessionOnce().finally(() => {
-      refreshSessionPromise = null;
-    });
-  }
-
-  return refreshSessionPromise;
-}
-
-async function getRequestToken(
-  explicitToken?: string,
-  canRefresh = true,
-): Promise<string | undefined> {
-  const [localToken, expAt] = await Promise.all([
-    secureStorage.getItem(STORAGE_KEYS.TOKEN),
-    secureStorage.getItem(STORAGE_KEYS.EXP_AT),
-  ]);
-  const token = localToken || explicitToken;
-
-  if (!token || !canRefresh || !hasSessionExpired(expAt)) {
-    return token ?? undefined;
-  }
-
-  if (!(await hasRecentSessionActivity())) {
-    return token;
-  }
-
-  const refreshedSession = await refreshAuthSession();
-  return refreshedSession?.accessToken ?? token;
-}
-
 async function request<T>(
   path: string,
   options: RequestInit & { token?: string } = {},
 ): Promise<T> {
   const { token, ...fetchOptions } = options;
-  const canRefresh = path !== auth.refreshToken;
-  const authToken = await getRequestToken(token, canRefresh);
-  await recordSessionActivity();
+  // The caller's token first: during an unlock the stored one can still be the old session's
+  const authToken = token ?? (await secureStorage.getItem(STORAGE_KEYS.TOKEN));
 
   const url = `${API_BASE_URL}${path}`;
   const method = (fetchOptions.method || "GET").toUpperCase();
@@ -239,46 +83,22 @@ async function request<T>(
     console.log(`[API] ${method} ${url}`);
   }
 
-  const buildHeaders = (nextToken?: string) => {
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      ...(fetchOptions.headers as Record<string, string>),
-    };
-    if (nextToken) {
-      headers.Authorization = `Bearer ${nextToken}`;
-    }
-    return headers;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(fetchOptions.headers as Record<string, string>),
   };
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
-  const fetchRequest = (nextToken?: string) =>
-    fetchWithTimeout(url, {
-      ...fetchOptions,
-      headers: buildHeaders(nextToken),
-    });
-
-  const readBody = async (response: Response) =>
-    (await response.json().catch(() => ({}))) as ApiResponse<T>;
-
-  let res = await fetchRequest(authToken);
-  let body = await readBody(res);
-
-  if (
-    canRefresh &&
-    isSessionRefusal(res.status, body.message ?? body.error) &&
-    (await hasRecentSessionActivity())
-  ) {
-    const refreshedSession = await refreshAuthSession();
-    if (refreshedSession?.accessToken) {
-      res = await fetchRequest(refreshedSession.accessToken);
-      body = await readBody(res);
-    }
-  }
+  const res = await fetchWithTimeout(url, { ...fetchOptions, headers });
+  const body = (await res.json().catch(() => ({}))) as ApiResponse<T>;
 
   if (!res.ok) {
-    throw new ApiError(
-      refusalText(body.message ?? body.error) ?? `Request failed: ${res.status}`,
-      res.status,
-    );
+    const message = refusalText(body.message ?? body.error);
+    if (authToken && isSessionRefusal(res.status, message)) {
+      sessionRefused(authToken);
+      throw new SessionEndedError();
+    }
+    throw new ApiError(message ?? `Request failed: ${res.status}`, res.status);
   }
 
   return unwrapApiResponse<T>(body);

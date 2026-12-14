@@ -3,7 +3,8 @@
  * pictures, then delete the copy. The app must never ship it.
  *
  * localStorage: `dev_push` is the phone's permission, `dev_push_answer` what its own question returns, `dev_push_cold`
- * the data of the notification that opened the app. `window.devPush(title, body, data)` delivers one.
+ * the data of the notification that opened the app. `window.devPush(title, body, data)` delivers one,
+ * `window.devTap(data)` taps one.
  */
 import { readPush, type PushMessage } from '@/components/notifications/pushMessage';
 import type { PushApi, PushPermission } from './push';
@@ -26,6 +27,7 @@ const push: PushApi = {
     return () => undefined;
   },
   onTapped: (listener) => {
+    Object.assign(window, { devTap: (data: unknown) => listener(message('', '', data)) });
     const cold = sessionStorage.getItem('dev_push_opened') ? null : localStorage.getItem('dev_push_cold');
     if (cold) {
       sessionStorage.setItem('dev_push_opened', '1');

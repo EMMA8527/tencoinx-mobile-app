@@ -10,7 +10,7 @@ import { DEFAULT_TRANSACTION_ANALYTICS } from "@/types/transactions.types";
 
 export const [CryptoApiProvider, useCryptoApi] = createContextHook(() => {
 
-  const { getToken, isLoading: authLoading } = useAuth();
+  const { getToken, isAuthenticated, isLoading: authLoading } = useAuth();
   const queryClient = useQueryClient();
 
   const { data: getTokensWithChainsQuery, isLoading: getTokensWithChainsQueryLoading, refetch: refetchGetTokensWithChains } = useQuery({
@@ -24,7 +24,7 @@ export const [CryptoApiProvider, useCryptoApi] = createContextHook(() => {
     },
     refetchInterval: 1000 * 60 * 10, // 10 minute
     staleTime: 1000 * 60 * 20,
-    refetchIntervalInBackground: true,
+    enabled: !authLoading && isAuthenticated,
   });
 
   const getWalletAssets = useCallback(
@@ -48,7 +48,7 @@ export const [CryptoApiProvider, useCryptoApi] = createContextHook(() => {
     },
     refetchInterval: 1000 * 60 * 1, // 1 minute
     staleTime: 1000 * 60 * 2,
-    refetchIntervalInBackground: true,
+    enabled: !authLoading && isAuthenticated,
   });
 
   const cryptoTransactionsQuery = useCallback(

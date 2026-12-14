@@ -60,7 +60,7 @@ module.exports = {
     {
       name: 'cold-start-tap-login-first', route: '/', signedIn: false,
       storage: { dev_push: 'on', dev_push_cold: { event: 'withdraw.failed' }, tcx_last_email: me.email, tcx_user_id: me.id },
-      api: { 'POST /auth/signin/pin': { success: true, user: me, accessToken: 'mock-token', refreshToken: 'mock-refresh', expiresAt: new Date(Date.now() + 864e5).toISOString() } },
+      api: { 'POST /auth/signin/pin': { success: true, user: me, accessToken: 'mock-token' } },
       act: async (page) => { console.log('waiting at', new URL(page.url()).pathname); await digits(page, '2580'); await page.waitForTimeout(3500); },
     },
     {

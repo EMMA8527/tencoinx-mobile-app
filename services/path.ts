@@ -3,7 +3,6 @@ export const auth = {
   login: "/api/auth/signin",
   loginPin: "/api/auth/signin/pin",
   verifyLogin: "/api/auth/signin/verify",
-  refreshToken: "/api/auth/refresh-token",
   forgotPassword: "/api/auth/forgot-password",
   resetPassword: "/api/auth/reset-password",
 };

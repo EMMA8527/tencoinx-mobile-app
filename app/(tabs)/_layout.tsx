@@ -1,28 +1,20 @@
-import { Redirect, Tabs } from "expo-router";
+import { Tabs } from "expo-router";
 import { Home, CreditCard, TrendingUp, Wallet } from "lucide-react-native";
 import React from "react";
 import { StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { loginRoute } from "@/utils/loginRoute";
 import { PayTabButton } from "@/components/ui/PayTabButton";
 import { typography } from "@/constants/typography";
 
 export default function TabLayout() {
   const { colors } = useTheme();
-  const { isLoading, isAuthenticated, hasLoggedInBefore, sessionExpired } = useAuth();
+  const { isLoading, isAuthenticated } = useAuth();
   const insets = useSafeAreaInsets();
 
-  if (isLoading) {
-    return null;
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <Redirect href={loginRoute(hasLoggedInBefore, sessionExpired)} />
-    );
-  }
+  // The gate in app/_layout.tsx covers the screen meanwhile, and is the one place that leads to the log-in
+  if (isLoading || !isAuthenticated) return null;
 
   return (
     <Tabs

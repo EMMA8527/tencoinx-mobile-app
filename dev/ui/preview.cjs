@@ -35,6 +35,8 @@ let placedAt = 0;
 const api = {
   ...Object.assign({}, ...Object.values(areas).map((area) => without(area, ME, 'GET /user/overview'))),
   [ME]: me,
+  // Opens the lock after 5 minutes without a touch
+  'POST /auth/signin/pin': { success: true, user: me, accessToken: 'mock-token' },
   'GET /user/overview': { data: overview },
   'GET /market/tickers': { success: true, total: tickers.length, start: 1, limit: 100, data: tickers },
   [SETTINGS]: { data: Object.assign({}, settings, ...Object.values(areas).map((area) => area[SETTINGS]?.data ?? {})) },
@@ -69,7 +71,7 @@ button{display:block;width:100%;margin:0 0 10px;padding:12px 16px;border:1px sol
 <iframe title="The app"></iframe><main><h1>TENCOINX preview</h1><p>Made-up customer and figures. No real server, no real money. Any PIN, code or password works.</p>
 <button data-go="in">Open as a verified customer</button><button data-go="new">Open as a new customer</button><button data-go="theme">Switch light and dark</button></main>
 <script>const frame=document.querySelector('iframe'),user=${JSON.stringify(user)};
-const signIn=()=>Object.entries({tcx_token:'mock-token',tcx_token_exp_at:String(Date.now()+2592e6),tcx_user:JSON.stringify(user),tcx_last_email:user.email,tcx_user_id:user.id,tcx_last_activity_at:String(Date.now())}).forEach(([k,v])=>localStorage.setItem(k,v));
+const signIn=()=>Object.entries({tcx_token:'mock-token',tcx_user:JSON.stringify(user),tcx_last_email:user.email,tcx_user_id:user.id,tcx_last_activity_at:String(Date.now())}).forEach(([k,v])=>localStorage.setItem(k,v));
 const open=(go)=>{const theme=localStorage.getItem('tcx_theme')||'dark';if(go==='theme'){localStorage.setItem('tcx_theme',theme==='dark'?'light':'dark');if(localStorage.getItem('tcx_token'))localStorage.setItem('tcx_last_activity_at',String(Date.now()));frame.contentWindow.location.reload();return}localStorage.clear();localStorage.setItem('tcx_theme',theme);if(go==='in')signIn();frame.src='/?'+Date.now()};
 document.querySelectorAll('button').forEach(b=>b.onclick=()=>open(b.dataset.go));open('in')</script></html>`;
 

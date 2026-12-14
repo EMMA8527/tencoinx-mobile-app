@@ -4,7 +4,9 @@ import { useRouter, useSegments } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { showToast } from '@/components/ui/Toast';
 import { useAuth } from '@/contexts/AuthContext';
+import { useIsLocked } from '@/hooks/useAppLock';
 import { api } from '@/services/api';
+import { isLocked } from '@/services/lockDevice';
 import push from '@/services/push';
 import { pushDevice } from '@/services/pushDevice';
 import { STORAGE_KEYS } from '@/types/general';
@@ -17,9 +19,9 @@ import { askForPush } from './usePushPermission';
 
 /** Lets the tab settle before the question covers it. */
 const PROMPT_DELAY_MS = 1200;
-/** Lets AuthContext end an idle session first: a request made before that counts as the customer being active. */
+/** Lets the screen's own requests go first. */
 const RESUME_DELAY_MS = 3000;
-/** A tap waits this long for the customer to log in. After that they are there for something else. */
+/** A tap waits this long for the customer to log in or unlock. After that they are there for something else. */
 const TAP_LIFETIME_MS = 10 * 60_000;
 
 /**
@@ -28,7 +30,8 @@ const TAP_LIFETIME_MS = 10 * 60_000;
  * right one for this customer (no launch or login redirect is pending).
  */
 export function PushHost({ ready }: { ready: boolean }) {
-  const { isAuthenticated, isLoading, userProfile, getToken, refreshUserProfile } = useAuth();
+  const { isAuthenticated, isLoading, sessionCount, userProfile, getToken, refreshUserProfile } = useAuth();
+  const locked = useIsLocked();
   const queryClient = useQueryClient();
   const router = useRouter();
   const segments = useSegments();
@@ -41,7 +44,8 @@ export function PushHost({ ready }: { ready: boolean }) {
   const [tapped, setTapped] = useState<{ target: NotificationTarget; at: number } | null>(null);
   const [promptOpen, setPromptOpen] = useState(false);
 
-  // Registration: at sign-in and launch, on a new token, and again on return after a failure
+  // Registration: at launch and with every new session (the server may have ended the token with the old one), on a new
+  // token, and again on return after a failure. Nothing is sent while locked
   useEffect(() => {
     if (isLoading) return undefined;
     if (!isAuthenticated) void pushDevice.finishForgetting();
@@ -56,6 +60,7 @@ export function PushHost({ ready }: { ready: boolean }) {
       clearTimeout(timer);
       if (state !== 'active') return;
       timer = setTimeout(() => {
+        if (isLocked()) return;
         if (isAuthenticated) pushDevice.sync();
         else void pushDevice.finishForgetting();
       }, RESUME_DELAY_MS);
@@ -65,13 +70,15 @@ export function PushHost({ ready }: { ready: boolean }) {
       subscription.remove();
       if (isAuthenticated) pushDevice.signedOut();
     };
-  }, [isAuthenticated, isLoading]);
+  }, [isAuthenticated, isLoading, sessionCount]);
 
   useEffect(() => pushDevice.watchToken(), []);
 
   const refresh = useCallback(
     (event: PushEvent | null) => {
-      for (const queryKey of staleQueries(event)) void queryClient.invalidateQueries({ queryKey });
+      // Behind the lock nothing is asked of the server: the marked queries load when it opens
+      const refetchType = isLocked() ? 'none' : 'active';
+      for (const queryKey of staleQueries(event)) void queryClient.invalidateQueries({ queryKey, refetchType });
     },
     [queryClient],
   );
@@ -79,9 +86,10 @@ export function PushHost({ ready }: { ready: boolean }) {
   useEffect(
     () =>
       push.onReceived((message) => {
-        // Nothing about the account is said on the log-in screen
+        // Nothing about the account is said on the log-in screen or on the lock
         if (!latest.current.isAuthenticated) return;
         refresh(message.event);
+        if (isLocked()) return;
         const text = foregroundText(message);
         const target = pushTarget(message.event);
         if (text) showToast(text, target ? { onPress: () => router.push(target) } : {});
@@ -99,16 +107,16 @@ export function PushHost({ ready }: { ready: boolean }) {
     [refresh],
   );
 
-  // A tap waits here through the launch screen and the log-in
+  // A tap waits here through the launch screen, the log-in and the lock
   useEffect(() => {
-    if (!tapped || !ready || !isAuthenticated || root === 'auth') return;
+    if (!tapped || !ready || !isAuthenticated || locked || root === 'auth') return;
     setTapped(null);
     if (Date.now() - tapped.at < TAP_LIFETIME_MS) router.push(tapped.target);
-  }, [tapped, ready, isAuthenticated, root, router]);
+  }, [tapped, ready, isAuthenticated, locked, root, router]);
 
   // The one time the app brings it up by itself: back on a tab after moving money
   useEffect(() => {
-    if (!ready || !isAuthenticated || root !== '(tabs)' || tapped) return undefined;
+    if (!ready || !isAuthenticated || locked || root !== '(tabs)' || tapped) return undefined;
     let cancelled = false;
     const timer = setTimeout(() => {
       if (!takeMoneyMoved()) return;
@@ -126,7 +134,7 @@ export function PushHost({ ready }: { ready: boolean }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [ready, isAuthenticated, root, tapped]);
+  }, [ready, isAuthenticated, locked, root, tapped]);
 
   const turnOn = async () => {
     if ((await askForPush()) !== 'on' || latest.current.pushEnabled !== false) return;

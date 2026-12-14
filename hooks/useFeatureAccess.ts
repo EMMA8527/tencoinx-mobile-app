@@ -1,5 +1,4 @@
 import { useCallback } from "react";
-import { Alert } from "react-native";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRemoteConfig } from "@/contexts/RemoteConfigContext";
 import { PlatformFeature, ProfileFeatureFlags } from "@/types/platform";
@@ -23,7 +22,6 @@ const FEATURE_LABELS: Record<PlatformFeature, { name: string; plural: boolean }>
 
 /**
  * Checks a feature against the platform settings and the user's profile.
- * Use `ensureAccess` in action handlers and `FeatureRestrictionNotice` for on-screen banners.
  */
 export function useFeatureAccess() {
   const { platformStatus } = useRemoteConfig();
@@ -70,18 +68,5 @@ export function useFeatureAccess() {
     [getRestriction],
   );
 
-  /** Shows an alert and returns false when the feature is unavailable. */
-  const ensureAccess = useCallback(
-    (feature: PlatformFeature, options?: { onDismiss?: () => void }) => {
-      const restriction = getRestriction(feature);
-      if (!restriction) return true;
-      Alert.alert(restriction.title, restriction.message, [
-        { text: "OK", onPress: options?.onDismiss },
-      ]);
-      return false;
-    },
-    [getRestriction],
-  );
-
-  return { getRestriction, isEnabled, ensureAccess };
+  return { getRestriction, isEnabled };
 }
