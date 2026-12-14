@@ -33,6 +33,11 @@ export function refusalText(message: unknown): string | undefined {
   return isList ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 }
 
+/** The 400 for an action that needs a verified identity ("Verify your identity before receiving crypto"). */
+export function needsIdentity(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 400 && error.message.startsWith('Verify your identity');
+}
+
 /**
  * True when the server refused the session itself, so the customer has to log in again. No answer, a busy server or a
  * server error says nothing about the session, and must not log anyone out.

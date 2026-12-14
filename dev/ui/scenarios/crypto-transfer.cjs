@@ -37,6 +37,8 @@ const api = {
   'GET /platform/settings': { data: { ...settings, cryptoSendMin: 1, cryptoSendMax: 50000 } },
 };
 
+const unverified = { ...me, profile: { ...me.profile, identityVerified: false, kycStatus: 'not_started' } };
+
 const pick = async (page, testId) => { await page.getByTestId(testId).click(); await page.waitForTimeout(500); };
 const pickNetwork = async (page, slug) => { await pick(page, 'send-network'); await pick(page, `send-network-sheet-${slug}`); };
 const fill = async (page, { slug = 'tron', address = TRON, amount = '10' } = {}) => {
@@ -62,6 +64,11 @@ module.exports = {
     { name: 'receive-memo-dark', route: '/crypto/receive', height: 1100, act: receiveOn('ton'), api: { 'GET /crypto/wallets': wallet('UQBvW8Z5huBkMJYdnfAEM5JqTNkuWX3diqYENkWsIL0XggGG', '10482213') } },
     { name: 'receive-creating-dark', route: '/crypto/receive', act: receiveOn('tron'), api: { 'GET /crypto/wallets': { $status: 503, body: { message: 'Your wallet is still being set up. Please try again in a moment.' } } } },
     { name: 'receive-failed-dark', route: '/crypto/receive', act: receiveOn('tron'), api: { 'GET /crypto/wallets': { $status: 400, body: { message: 'Unsupported chain: tron' } } } },
+    { name: 'receive-unverified-dark', route: '/crypto/receive', api: { 'GET /user/me': unverified } },
+    // The profile on the phone still says verified; the server does not
+    { name: 'receive-identity-refused-light', route: '/crypto/receive', dark: false, act: receiveOn('tron'), api: { 'GET /crypto/wallets': { $status: 400, body: { message: 'Verify your identity before receiving crypto' } } } },
+    { name: 'receive-no-address-unverified-dark', route: '/crypto/receive', act: receiveOn('tron'), api: { 'GET /crypto/wallets': wallet(null), 'GET /user/me': ({ count }) => (count > 1 ? unverified : me) } },
+    { name: 'receive-no-address-verified-dark', route: '/crypto/receive', act: receiveOn('tron'), api: { 'GET /crypto/wallets': wallet(null) } },
     { name: 'receive-paused-light', route: '/crypto/receive', dark: false, api: { 'GET /platform/settings': { data: { ...settings, cryptoDepositsEnabled: false } } } },
     { name: 'receive-loading-dark', route: '/crypto/receive', api: { 'GET /crypto/tokens-with-chains': 'loading' } },
 
@@ -75,6 +82,7 @@ module.exports = {
     { name: 'send-review-dark', route: '/crypto/send', act: toReview },
     { name: 'send-review-light', route: '/crypto/send', dark: false, act: toReview },
     { name: 'send-pin-wrong-dark', route: '/crypto/send', act: submit, api: { 'POST /crypto/withdraw': { $status: 401, body: { message: 'Incorrect transaction PIN' } } } },
+    { name: 'send-hold-dark', route: '/crypto/send', act: submit, api: { 'POST /crypto/withdraw': { $status: 403, body: { message: 'Withdrawals are locked after a PIN reset. Please try again in 12 hours.' } } } },
     { name: 'send-accepted-dark', route: '/crypto/send', act: submit },
     { name: 'send-unknown-dark', route: '/crypto/send', act: submit, api: { 'POST /crypto/withdraw': 'offline' } },
     { name: 'send-scanner-refused-dark', route: '/crypto/send', act: async (page) => { await pick(page, 'send-scan'); await page.waitForTimeout(1500); } },

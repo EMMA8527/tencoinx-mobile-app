@@ -5,6 +5,7 @@ import { requestErrorText, requestOutcome } from '@/components/ui/requestError';
 import { finalizeAmount } from '@/components/ui/amountText';
 import { OVERVIEW_QUERY_KEY } from '@/contexts/ApiContext';
 import { usePayApi } from '@/contexts/app/PayApiContext';
+import { ApiError } from '@/services/apiError';
 import { useRemoteConfig } from '@/contexts/RemoteConfigContext';
 import type { PlatformStatus } from '@/types/platform';
 import { newlyAdded, type PayoutAccount } from '../methods/payoutAccount';
@@ -141,7 +142,7 @@ export function useWithdrawal() {
         throw error;
       }
       const message = requestErrorText(error, FALLBACK_REFUSAL);
-      if (isPinRefusal(message)) throw error;
+      if (isPinRefusal(message, error instanceof ApiError ? error.status : undefined)) throw error;
       if (refusalSettles(current, message)) {
         attempt.current = null;
         setOutcome({ kind: 'refused', message });

@@ -4,6 +4,7 @@ import createContextHook from "@nkzw/create-context-hook";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { OVERVIEW_QUERY_KEY, useApi } from "@/contexts/ApiContext";
+import { noteMoneyMoved } from "@/components/notifications/pushMoment";
 import { api } from "@/services/api";
 
 export const [PayApiProvider, usePayApi] = createContextHook(() => {
@@ -81,6 +82,7 @@ export const [PayApiProvider, usePayApi] = createContextHook(() => {
       return api.pay.withdraw(token, params);
     },
     onSuccess: () => {
+      noteMoneyMoved();
       queryClient.invalidateQueries({ queryKey: OVERVIEW_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ["api", "pay-transactions"] });
     },
@@ -107,6 +109,7 @@ export const [PayApiProvider, usePayApi] = createContextHook(() => {
       return api.pay.send(token, params);
     },
     onSuccess: () => {
+      noteMoneyMoved();
       queryClient.invalidateQueries({ queryKey: OVERVIEW_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ["api", "pay-transactions"] });
     },

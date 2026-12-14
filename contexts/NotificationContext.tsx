@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import secureStorage from "@/utils/secureStorage";
 import createContextHook from "@nkzw/create-context-hook";
 import { useApi } from "@/contexts/ApiContext";
-import { useAuth } from "@/contexts/AuthContext";
 
 // Well-known alert types (icons/colors/categories are defined for these). Backend
 // notification types from getNotifyTypes are used directly, so `type` also accepts
@@ -38,56 +37,6 @@ export interface SmartAlert {
   meta?: Record<string, string>;
   persistent?: boolean;
 }
-
-export interface NotificationPreferences {
-  pushEnabled: boolean;
-  transactionUpdates: boolean;
-  verificationStatus: boolean;
-  largeWithdrawalAlert: boolean;
-  newDeviceAlert: boolean;
-  priceAlerts: boolean;
-  priceThreshold: number;
-  securityAlerts: boolean;
-  promoNotifications: boolean;
-  emailDigest: boolean;
-  quietHoursEnabled: boolean;
-  quietHoursStart: number;
-  quietHoursEnd: number;
-  withdrawalThreshold: number;
-  // Backend-synced notification toggles (from userProfile.profile)
-  pushNotificationEnable: boolean;
-  emailNotificationEnable: boolean;
-  transactionNotificationEnable: boolean;
-  loginNotificationEnable: boolean;
-}
-
-const NOTIFY_KEYS: (keyof NotificationPreferences)[] = [
-  "pushNotificationEnable",
-  "emailNotificationEnable",
-  "transactionNotificationEnable",
-  "loginNotificationEnable",
-];
-
-const DEFAULT_PREFS: NotificationPreferences = {
-  pushEnabled: true,
-  transactionUpdates: true,
-  verificationStatus: true,
-  largeWithdrawalAlert: true,
-  newDeviceAlert: true,
-  priceAlerts: false,
-  priceThreshold: 5,
-  securityAlerts: true,
-  promoNotifications: true,
-  emailDigest: false,
-  quietHoursEnabled: false,
-  quietHoursStart: 22,
-  quietHoursEnd: 7,
-  withdrawalThreshold: 500,
-  pushNotificationEnable: true,
-  emailNotificationEnable: true,
-  transactionNotificationEnable: true,
-  loginNotificationEnable: true,
-};
 
 // Notification type option returned by getNotifyTypes
 export interface NotifyType {
@@ -148,7 +97,6 @@ const mapNotification = (raw: BackendNotification): SmartAlert => {
   };
 };
 
-const STORAGE_KEY_PREFS = "tcx_notification_prefs";
 const STORAGE_KEY_ALERTS = "tcx_smart_alerts";
 const STORAGE_KEY_INJECTED_NEWS = "tcx_injected_news_ids";
 
@@ -177,16 +125,12 @@ const isAlertExpired = (alert: SmartAlert): boolean => {
 export const [NotificationProvider, useNotifications] = createContextHook(
   () => {
     const {
-      updateNotify,
       getUserNotify,
       getNotifyTypes,
       userNotifyLoading,
       userNotifyRefetch,
       notifyTypesRefetch,
     } = useApi();
-    const { userProfile } = useAuth();
-    const [preferences, setPreferencesState] =
-      useState<NotificationPreferences>(DEFAULT_PREFS);
     const [alerts, setAlerts] = useState<SmartAlert[]>([]);
     const [isLoaded, setIsLoaded] = useState<boolean>(false);
     const [injectedNewsIds, setInjectedNewsIds] = useState<string[]>([]);
@@ -195,19 +139,12 @@ export const [NotificationProvider, useNotifications] = createContextHook(
     useEffect(() => {
       const load = async () => {
         try {
-          const [storedPrefs, storedAlerts, storedInjected] = await Promise.all(
+          const [storedAlerts, storedInjected] = await Promise.all(
             [
-              secureStorage.getItem(STORAGE_KEY_PREFS),
               secureStorage.getItem(STORAGE_KEY_ALERTS),
               secureStorage.getItem(STORAGE_KEY_INJECTED_NEWS),
             ],
           );
-          if (storedPrefs) {
-            setPreferencesState({
-              ...DEFAULT_PREFS,
-              ...JSON.parse(storedPrefs),
-            });
-          }
           if (storedAlerts) {
             const parsed = JSON.parse(storedAlerts) as SmartAlert[];
             const filtered = parsed.filter((a) => !isAlertExpired(a));
@@ -230,26 +167,13 @@ export const [NotificationProvider, useNotifications] = createContextHook(
             injectedNewsIdsRef.current = ids;
           }
         } catch (e) {
-          console.log("[Notifications] Failed to load preferences:", e);
+          console.log("[Notifications] Failed to load saved alerts:", e);
         } finally {
           setIsLoaded(true);
         }
       };
       void load();
     }, []);
-
-    // Sync backend notification toggles from the authenticated user's profile
-    useEffect(() => {
-      const profile = userProfile?.profile;
-      if (!profile) return;
-      setPreferencesState((prev) => ({
-        ...prev,
-        pushNotificationEnable: profile.pushNotificationEnable,
-        emailNotificationEnable: profile.emailNotificationEnable,
-        transactionNotificationEnable: profile.transactionNotificationEnable,
-        loginNotificationEnable: profile.loginNotificationEnable,
-      }));
-    }, [userProfile]);
 
     // Replace local alerts with real backend notifications from getUserNotify.
     // Preserves local read state (by id) and locally-injected news alerts across
@@ -297,26 +221,6 @@ export const [NotificationProvider, useNotifications] = createContextHook(
       }, 60000);
       return () => clearInterval(interval);
     }, []);
-
-    const updatePreferences = useCallback(
-      (updates: Partial<NotificationPreferences>) => {
-        setPreferencesState((prev) => {
-          const next = { ...prev, ...updates };
-          void secureStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify(next));
-          // Persist backend notification toggles when any of them changed
-          if (NOTIFY_KEYS.some((key) => key in updates)) {
-            updateNotify.mutate({
-              pushNotificationEnable: next.pushNotificationEnable,
-              emailNotificationEnable: next.emailNotificationEnable,
-              transactionNotificationEnable: next.transactionNotificationEnable,
-              loginNotificationEnable: next.loginNotificationEnable,
-            });
-          }
-          return next;
-        });
-      },
-      [updateNotify],
-    );
 
     const markAsRead = useCallback((alertId: string) => {
       setAlerts((prev) => {
@@ -483,7 +387,6 @@ export const [NotificationProvider, useNotifications] = createContextHook(
 
     return useMemo(
       () => ({
-        preferences,
         alerts,
         isLoaded,
         userNotifyLoading,
@@ -491,7 +394,6 @@ export const [NotificationProvider, useNotifications] = createContextHook(
         notifyTypesRefetch,
         unreadCount,
         criticalAlerts,
-        updatePreferences,
         markAsRead,
         markAllAsRead,
         dismissAlert,
@@ -504,7 +406,6 @@ export const [NotificationProvider, useNotifications] = createContextHook(
         canDismissAlert,
       }),
       [
-        preferences,
         alerts,
         isLoaded,
         userNotifyLoading,
@@ -512,7 +413,6 @@ export const [NotificationProvider, useNotifications] = createContextHook(
         notifyTypesRefetch,
         unreadCount,
         criticalAlerts,
-        updatePreferences,
         markAsRead,
         markAllAsRead,
         dismissAlert,

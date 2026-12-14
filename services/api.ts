@@ -1,5 +1,6 @@
 import { API_BASE_URL } from "@/constants/api";
 import { ApiError, isSessionRefusal, refusalText } from "./apiError";
+import type { DeviceToken } from "./pushRegistrar";
 import { auth, bank, crypto as cryptoPaths, kyc, market as marketPaths, pay, platform, profile, user } from "./path";
 import {
   AuthLoginResponse,
@@ -618,6 +619,14 @@ export const api = {
         body: JSON.stringify(params),
       }),
 
+    /** Saves this phone's push token on the device the session runs on. 503 while the server cannot take one. */
+    registerPushToken: (token: string, device: DeviceToken) =>
+      request<StatusResponse>(profile.pushNotificationToken, {
+        method: "PUT",
+        token,
+        body: JSON.stringify(device),
+      }),
+
     getUserNotification: (token: string) =>
       request<StatusResponse>(profile.userNotifications, {
         token,
@@ -665,9 +674,11 @@ export const api = {
       })
     },
     getWalletAssets: (token: string, params?: Partial<{ chain?: string; tokenSymbol?: string }>) => {
-      let url = `/api/crypto/assets`
-      if (params?.chain) url += `?chain=${encodeURIComponent(params.chain)}`;
-      if (params?.tokenSymbol) url += `&token=${encodeURIComponent(params.tokenSymbol)}`;
+      const query = new URLSearchParams();
+      if (params?.chain) query.set("chain", params.chain);
+      if (params?.tokenSymbol) query.set("token", params.tokenSymbol);
+      const search = query.toString();
+      const url = search ? `/api/crypto/assets?${search}` : "/api/crypto/assets";
       return request<any>(url, {
         method: "GET",
         token

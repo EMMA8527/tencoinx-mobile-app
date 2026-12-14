@@ -62,6 +62,14 @@
         {
           "locationAlwaysAndWhenInUsePermission": "Allow $(PRODUCT_NAME) to use your location to auto-detect your country for verification."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#F5A623",
+          "defaultChannel": "account-activity"
+        }
       ]
     ],
     "experiments": {

@@ -1,7 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Mail } from 'lucide-react-native';
+import { Hourglass, Mail } from 'lucide-react-native';
 import { Button } from '@/components/ui/Button';
 import { CodeInput } from '@/components/ui/CodeInput';
 import { ErrorBanner } from '@/components/ui/ErrorBanner';
@@ -9,6 +9,7 @@ import { FormScreen } from '@/components/ui/FormScreen';
 import { InfoLine } from '@/components/ui/InfoLine';
 import { ListGroup } from '@/components/ui/ListGroup';
 import { ListRow } from '@/components/ui/ListRow';
+import { NoticeCard } from '@/components/ui/NoticeCard';
 import { PinPad } from '@/components/ui/PinPad';
 import { requestErrorText, requestOutcome } from '@/components/ui/requestError';
 import { ResultState } from '@/components/ui/ResultState';
@@ -26,6 +27,9 @@ type Step = 'request' | 'code' | 'new-pin' | 'repeat-pin' | 'done' | 'unknown';
 
 const CODE_LENGTH = 6;
 const RESEND_MS = 60_000;
+
+/** The server's hold after a reset (tencoinx-backend withdrawal-hold.guard.ts). Buying and receiving are not held. */
+const HOLD_TEXT = "For 12 hours after the reset you can't withdraw, send money, send crypto or sell. This protects you if someone else reset it.";
 
 /** A forgotten transaction PIN: a code by email, then the new PIN twice. Code and PINs live in this screen's state only. */
 export default function ResetPinScreen() {
@@ -139,7 +143,7 @@ export default function ResetPinScreen() {
         <ResultState
           status="success"
           title="PIN reset"
-          body="Use your new PIN from now on to approve payments and withdrawals."
+          body="Use your new PIN from now on. To protect your money, you can't withdraw, send money, send crypto or sell for the next 12 hours. Everything else works as usual."
           primary={{ label: 'Done', onPress: leave }}
           testID="pin-reset-done"
         />
@@ -154,7 +158,7 @@ export default function ResetPinScreen() {
         <ResultState
           status="pending"
           title="We could not confirm the change"
-          body="The connection dropped before we got an answer, so your PIN may already be the new one. Try your new PIN first. If it does not work, ask for another code."
+          body="The connection dropped before we got an answer, so your PIN may already be the new one. Try your new PIN first. If it does not work, ask for another code. If the PIN was reset, you can't withdraw, send or sell for 12 hours."
           primary={{ label: 'Done', onPress: leave }}
           secondary={{ label: 'Get another code', onPress: () => setStep('request') }}
           testID="pin-reset-unknown"
@@ -195,6 +199,13 @@ export default function ResetPinScreen() {
             busyLabel="Saving your new PIN"
             testID="new-pin"
           />
+          {repeating ? (
+            <InfoLine
+              icon={Hourglass}
+              text="Saving this PIN starts a 12-hour wait before you can withdraw, send or sell."
+              testID="pin-hold-reminder"
+            />
+          ) : null}
         </Screen>
       </>
     );
@@ -261,7 +272,8 @@ export default function ResetPinScreen() {
         <ListGroup>
           <ListRow icon={Mail} title={maskEmail(email)} subtitle="Your account email" />
         </ListGroup>
-        <InfoLine text="Your current PIN keeps working until you save the new one." />
+        <NoticeCard icon={Hourglass} title="Money waits for 12 hours" body={HOLD_TEXT} testID="pin-hold" />
+        <InfoLine text="Remember your current PIN? Change it in your profile instead, with no wait. It keeps working until you save a new one." />
       </FormScreen>
     </>
   );

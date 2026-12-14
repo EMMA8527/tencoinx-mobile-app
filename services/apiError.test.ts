@@ -1,7 +1,7 @@
 // Run: node --experimental-strip-types --test services/apiError.test.ts
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ApiError, endsSession, isSessionRefusal, refusalText } from './apiError.ts';
+import { ApiError, endsSession, isSessionRefusal, needsIdentity, refusalText } from './apiError.ts';
 
 test('an expired session is retried', () => {
   assert.equal(isSessionRefusal(401, 'Unauthorized'), true);
@@ -36,4 +36,17 @@ test('only a refusal ends the session; a lost connection or a server error does 
   for (const status of [400, 401, 403]) assert.equal(endsSession(new ApiError('no', status)), true);
   for (const status of [404, 429, 500, 503]) assert.equal(endsSession(new ApiError('no', status)), false);
   assert.equal(endsSession(new TypeError('Network request failed')), false);
+});
+
+test('only the 400 that asks for identity opens the verify step', () => {
+  assert.equal(needsIdentity(new ApiError('Verify your identity before receiving crypto', 400)), true);
+  assert.equal(needsIdentity(new ApiError('Verify your identity before receiving crypto', 500)), false);
+  assert.equal(needsIdentity(new ApiError('Unsupported chain: tron', 400)), false);
+  assert.equal(needsIdentity(new Error('Verify your identity before receiving crypto')), false);
+});
+
+test('a 12-hour hold is shown in the server\'s words and is not about the session', () => {
+  const hold = 'Withdrawals are locked after a PIN reset. Please try again in 12 hours.';
+  assert.equal(refusalText(hold), hold);
+  assert.equal(isSessionRefusal(403, hold), false);
 });

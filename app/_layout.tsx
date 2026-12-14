@@ -6,6 +6,7 @@ import React, { useEffect, useState } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { LaunchAnimation } from "@/components/LaunchAnimation";
+import { PushHost } from "@/components/notifications/PushHost";
 import { loginRoute } from "@/utils/loginRoute";
 import { ToastHost } from "@/components/ui/Toast";
 import { ThemeProvider, useTheme } from "@/contexts/ThemeContext";
@@ -214,6 +215,7 @@ function RootLayoutNav() {
           options={{ title: "Reset Password" }}
         />
       </Stack>
+      <PushHost ready={isRouted} />
       {!isRouted && <LaunchAnimation onRetry={launchFailed ? retryLaunch : undefined} />}
     </View>
   );

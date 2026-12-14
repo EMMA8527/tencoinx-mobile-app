@@ -51,19 +51,6 @@ export const [ApiProvider, useApi] = createContextHook(() => {
     staleTime: 10 * 60 * 1000,
   });
 
-  const updateNotificationMutation = useMutation({
-    mutationFn: async (params: {
-      pushNotificationEnable: boolean;
-      emailNotificationEnable?: boolean;
-      transactionNotificationEnable?: boolean;
-      loginNotificationEnable?: boolean;
-    }) => {
-      const token = await getToken();
-      if (!token) return [];
-      return api.profile.updateNotification(token, params);
-    },
-  });
-
   const sendPhoneOtpMutation = useMutation({
     mutationFn: async (params: { phoneNumber: string }) => {
       const token = await getToken();
@@ -181,7 +168,6 @@ export const [ApiProvider, useApi] = createContextHook(() => {
     fiatCurrenciesError,
     refetchFiatCurrencies,
 
-    updateNotify: updateNotificationMutation,
     getUserNotify: Array.isArray(getNotificationQuery.data)
       ? getNotificationQuery.data
       : (getNotificationQuery.data as any)?.data || [],

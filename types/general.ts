@@ -192,6 +192,10 @@ export const STORAGE_KEYS = {
   HAS_ACCEPTED_PAY_TERMS: "tcx_accepted_pay_terms",
   HAS_ACCEPTED_CARD_TERMS: "tcx_accepted_card_terms",
 
+  // Push notifications
+  PUSH_TOKEN_STATE: "tcx_push_token_state",
+  PUSH_PROMPT_SEEN: "tcx_push_prompt_seen",
+
   // Remote Config
   PLATFORM_STATUS: "tcx_rc_platform_status_v3",
 } as const;

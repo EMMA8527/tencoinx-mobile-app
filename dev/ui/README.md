@@ -38,6 +38,7 @@ The user, balances, settings and six coins are mocked already (`fixtures.cjs`). 
 ```
 cp dev/ui/routes/cards/zz-preview.tsx app/cards/        # cards.cjs
 cp dev/ui/routes/referral/zz-dev.tsx app/referral/      # referral.cjs
+cp dev/ui/routes/push/push.web.ts services/              # push.cjs: plays a phone's permission and pushes in the browser
 ```
 
 ## Click-through preview

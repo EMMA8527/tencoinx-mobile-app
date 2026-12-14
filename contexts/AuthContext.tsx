@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import secureStorage from "@/utils/secureStorage";
 import createContextHook from "@nkzw/create-context-hook";
 import { endsSession } from "@/services/apiError";
+import { pushDevice } from "@/services/pushDevice";
 import { api, recordSessionActivity, refreshAuthSession, SESSION_IDLE_TIMEOUT_MS } from "@/services/api";
 import { authenticateWithBiometrics } from "@/utils/biometric";
 import {
@@ -116,7 +117,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   }, [queryClient]);
 
   const clearLocalAppData = useCallback(async () => {
-    await secureStorage.clear();
+    await pushDevice.forget(() => secureStorage.clear());
     queryClient.clear();
 
     setIsAuthenticated(false);
@@ -577,7 +578,8 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       const token = await getToken();
 
       setSessionExpired(false);
-      await clearAuthSession();
+      // Ends this phone's push token as well: the server stops sending only once its log-out request has arrived
+      await pushDevice.forget(clearAuthSession);
 
       await api.user.logout(token!);
     } catch (err) {

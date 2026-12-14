@@ -7,6 +7,8 @@ Website: https://tencoinx.com
 **Platform**: Native iOS & Android app, exportable to web
 **Framework**: Expo Router + React Native
 
+Push notifications, and what Firebase and Apple need first: [docs/push-notifications.md](docs/push-notifications.md)
+
 ## APP Setup
 
 Follow these steps:

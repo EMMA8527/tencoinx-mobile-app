@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import createContextHook from "@nkzw/create-context-hook";
 import { useAuth } from "@/contexts/AuthContext";
 import { OVERVIEW_QUERY_KEY } from "@/contexts/ApiContext";
+import { noteMoneyMoved } from "@/components/notifications/pushMoment";
 import { api } from "@/services/api";
 import { CryptoWalletAsset, CryptoWithdrawableAsset, SupportedToken, TradeAsset } from "@/types/crypto";
 import { useCallback } from "react";
@@ -101,6 +102,7 @@ export const [CryptoApiProvider, useCryptoApi] = createContextHook(() => {
       return res?.data;
     },
     onSuccess: () => {
+      noteMoneyMoved();
       queryClient.invalidateQueries({ queryKey: ["api", "crypto-transactions"] });
       queryClient.invalidateQueries({ queryKey: ["api", "withdrawable-assets-query"] });
       queryClient.invalidateQueries({ queryKey: OVERVIEW_QUERY_KEY });
@@ -135,6 +137,7 @@ export const [CryptoApiProvider, useCryptoApi] = createContextHook(() => {
       return res?.data;
     },
     onSuccess: () => {
+      noteMoneyMoved();
       queryClient.invalidateQueries({ queryKey: ["api", "crypto-transactions"] });
       queryClient.invalidateQueries({ queryKey: OVERVIEW_QUERY_KEY });
     },
@@ -148,6 +151,7 @@ export const [CryptoApiProvider, useCryptoApi] = createContextHook(() => {
       return res?.data;
     },
     onSuccess: () => {
+      noteMoneyMoved();
       queryClient.invalidateQueries({ queryKey: ["api", "crypto-transactions"] });
       queryClient.invalidateQueries({ queryKey: ["api", "trade-transactions"] });
       queryClient.invalidateQueries({ queryKey: ["api", "withdrawable-assets-query"] });
