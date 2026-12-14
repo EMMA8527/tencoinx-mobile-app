@@ -16,6 +16,8 @@ export interface IconButtonProps {
   color?: ThemeColorKey;
   /** `well`: 40 pt `surfaceLight` square with a hairline. `plain`: just the icon. */
   variant?: 'well' | 'plain';
+  /** `round` is the back button on screens with no title bar (sign-up, log in). Default `square`. */
+  shape?: 'square' | 'round';
   /** Notification count; hidden at 0, "99+" above 99. */
   badge?: number;
   /** Toggle buttons report their state to screen readers. */
@@ -31,6 +33,7 @@ export function IconButton({
   onPress,
   color = 'text',
   variant = 'well',
+  shape = 'square',
   badge = 0,
   selected,
   style,
@@ -50,6 +53,8 @@ export function IconButton({
         variant === 'well'
           ? { backgroundColor: colors.surfaceLight, borderColor: colors.border, borderWidth: layout.hairline }
           : null,
+        // White on the light auth screens, as drawn in CreateAccountScreen
+        shape === 'round' ? [styles.round, { backgroundColor: colors.surface }] : null,
       ]}
     >
       <Icon size={variant === 'well' ? 20 : 22} color={colors[color]} strokeWidth={1.75} />
@@ -78,6 +83,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  round: { borderRadius: radii.full },
   badge: {
     position: 'absolute',
     top: -6,

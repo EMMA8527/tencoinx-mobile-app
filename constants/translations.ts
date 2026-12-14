@@ -469,53 +469,6 @@ export const supportedLanguages: Translation[] = [
   },
 ];
 
-export interface CountryInfo {
-  name: string;
-  code: string;
-  flag: string;
-  currencyCode: string;
-  phonePrefix: string;
-  language: string;
-}
-
-export const africanCountries: CountryInfo[] = [
-  { name: 'Nigeria', code: 'NG', flag: '🇳🇬', currencyCode: 'NGN', phonePrefix: '+234', language: 'en' },
-  { name: 'Ghana', code: 'GH', flag: '🇬🇭', currencyCode: 'GHS', phonePrefix: '+233', language: 'en' },
-  { name: 'Kenya', code: 'KE', flag: '🇰🇪', currencyCode: 'KES', phonePrefix: '+254', language: 'sw' },
-  { name: 'South Africa', code: 'ZA', flag: '🇿🇦', currencyCode: 'ZAR', phonePrefix: '+27', language: 'en' },
-  { name: 'Egypt', code: 'EG', flag: '🇪🇬', currencyCode: 'EGP', phonePrefix: '+20', language: 'ar' },
-  { name: 'Tanzania', code: 'TZ', flag: '🇹🇿', currencyCode: 'TZS', phonePrefix: '+255', language: 'sw' },
-  { name: 'Uganda', code: 'UG', flag: '🇺🇬', currencyCode: 'UGX', phonePrefix: '+256', language: 'en' },
-  { name: 'Senegal', code: 'SN', flag: '🇸🇳', currencyCode: 'XOF', phonePrefix: '+221', language: 'fr' },
-  { name: 'Cameroon', code: 'CM', flag: '🇨🇲', currencyCode: 'XAF', phonePrefix: '+237', language: 'fr' },
-  { name: 'Morocco', code: 'MA', flag: '🇲🇦', currencyCode: 'MAD', phonePrefix: '+212', language: 'ar' },
-  { name: 'Ethiopia', code: 'ET', flag: '🇪🇹', currencyCode: 'ETB', phonePrefix: '+251', language: 'am' },
-  { name: 'Rwanda', code: 'RW', flag: '🇷🇼', currencyCode: 'RWF', phonePrefix: '+250', language: 'en' },
-  { name: 'Zambia', code: 'ZM', flag: '🇿🇲', currencyCode: 'ZMW', phonePrefix: '+260', language: 'en' },
-  { name: 'Botswana', code: 'BW', flag: '🇧🇼', currencyCode: 'BWP', phonePrefix: '+267', language: 'en' },
-  { name: 'Malawi', code: 'MW', flag: '🇲🇼', currencyCode: 'MWK', phonePrefix: '+265', language: 'en' },
-  { name: 'Angola', code: 'AO', flag: '🇦🇴', currencyCode: 'AOA', phonePrefix: '+244', language: 'pt' },
-  { name: 'Mozambique', code: 'MZ', flag: '🇲🇿', currencyCode: 'MZN', phonePrefix: '+258', language: 'pt' },
-  { name: "Côte d'Ivoire", code: 'CI', flag: '🇨🇮', currencyCode: 'XOF', phonePrefix: '+225', language: 'fr' },
-  { name: 'Mali', code: 'ML', flag: '🇲🇱', currencyCode: 'XOF', phonePrefix: '+223', language: 'fr' },
-  { name: 'Burkina Faso', code: 'BF', flag: '🇧🇫', currencyCode: 'XOF', phonePrefix: '+226', language: 'fr' },
-  { name: 'Niger', code: 'NE', flag: '🇳🇪', currencyCode: 'XOF', phonePrefix: '+227', language: 'fr' },
-  { name: 'Togo', code: 'TG', flag: '🇹🇬', currencyCode: 'XOF', phonePrefix: '+228', language: 'fr' },
-  { name: 'Benin', code: 'BJ', flag: '🇧🇯', currencyCode: 'XOF', phonePrefix: '+229', language: 'fr' },
-  { name: 'DR Congo', code: 'CD', flag: '🇨🇩', currencyCode: 'XAF', phonePrefix: '+243', language: 'fr' },
-  { name: 'Chad', code: 'TD', flag: '🇹🇩', currencyCode: 'XAF', phonePrefix: '+235', language: 'fr' },
-  { name: 'Gabon', code: 'GA', flag: '🇬🇦', currencyCode: 'XAF', phonePrefix: '+241', language: 'fr' },
-  { name: 'Namibia', code: 'NA', flag: '🇳🇦', currencyCode: 'NAD', phonePrefix: '+264', language: 'en' },
-  { name: 'Sierra Leone', code: 'SL', flag: '🇸🇱', currencyCode: 'SLL', phonePrefix: '+232', language: 'en' },
-  { name: 'Tunisia', code: 'TN', flag: '🇹🇳', currencyCode: 'MAD', phonePrefix: '+216', language: 'ar' },
-  { name: 'Algeria', code: 'DZ', flag: '🇩🇿', currencyCode: 'DZD', phonePrefix: '+213', language: 'ar' },
-  { name: 'Libya', code: 'LY', flag: '🇱🇾', currencyCode: 'MAD', phonePrefix: '+218', language: 'ar' },
-  { name: 'Sudan', code: 'SD', flag: '🇸🇩', currencyCode: 'MAD', phonePrefix: '+249', language: 'ar' },
-  { name: 'Somalia', code: 'SO', flag: '🇸🇴', currencyCode: 'MAD', phonePrefix: '+252', language: 'ar' },
-  { name: 'United States', code: 'US', flag: '🇺🇸', currencyCode: 'USD', phonePrefix: '+1', language: 'en' },
-  { name: 'United Kingdom', code: 'GB', flag: '🇬🇧', currencyCode: 'USD', phonePrefix: '+44', language: 'en' },
-];
-
 export function getTranslation(locale: string, key: string): string {
   const lang = supportedLanguages.find(l => l.locale === locale);
   if (lang && lang.translations[key]) {

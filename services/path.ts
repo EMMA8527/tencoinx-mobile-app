@@ -13,6 +13,10 @@ export const user = {
   overview: "/api/user/overview",
   changePassword: "/api/user/change-password",
   changePIN: "/api/user/pin/change",
+  name: "/api/user/me/name",
+  username: "/api/user/me/username",
+  deviceLogout: "/api/user/device/logout",
+  logoutAll: "/api/user/logout-all",
   forgotPin: "/api/user/forgot-pin",
   resetPin: "/api/user/reset-pin",
   logout: "/api/user/logout",
@@ -20,6 +24,7 @@ export const user = {
 };
 
 export const profile = {
+  address: "/api/profile/address",
   phoneOTP: "/api/profile/phone-number/otp",
   verifyPhoneOTP: "/api/profile/phone-number/verify",
   createVirtualAccount: "/api/profile/virtual-account",

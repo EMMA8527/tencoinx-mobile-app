@@ -1,14 +1,5 @@
-import { AppUser, MeResponse } from "@/types/general";
-import { VerificationStatus, VerificationData } from "@/types/context.types"
-
-import {
-    ArrowDownLeft,
-    ArrowUpRight,
-    Send,
-    Download,
-    HandCoins,
-    CreditCard,
-} from 'lucide-react-native';
+import { AppUser } from "@/types/general";
+import { VerificationStatus } from "@/types/context.types"
 
 export function normalizeUser(raw: any): AppUser {
     const legacyNameParts = typeof raw.fullName === "string"
@@ -53,15 +44,6 @@ export function normalizeVerificationStatus(status?: string): VerificationStatus
     return "unverified";
 }
 
-export function getVerificationFromProfile(profile: MeResponse): VerificationData {
-    return {
-        status: normalizeVerificationStatus(
-            profile?.profile?.kycStatus,
-        ),
-        identityVerified: Boolean(profile?.profile?.identityVerified),
-    };
-}
-
 function getExpiryTimeMs(expiresAt?: string | null): number | null {
     if (!expiresAt) return null;
 
@@ -82,24 +64,3 @@ export function hasSessionExpired(expiresAt?: string | null): boolean {
     const expiryTime = getExpiryTimeMs(expiresAt);
     return expiryTime !== null && expiryTime <= Date.now();
 }
-
-export function getTypeIcon(type: string) {
-    switch (type?.toLowerCase()) {
-        case 'deposit':
-        case 'credit':
-            return ArrowDownLeft;
-        case 'withdraw':
-        case 'debit':
-            return ArrowUpRight;
-        case 'send':
-            return Send;
-        case 'request':
-        case 'receive':
-            return HandCoins;
-        case 'card_fund':
-            return CreditCard;
-        default:
-            return Download;
-    }
-}
-

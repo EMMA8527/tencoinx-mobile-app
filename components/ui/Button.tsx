@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import type { LucideIcon } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { layout, radii } from '@/constants/layout';
 import { PressableScale } from './PressableScale';
@@ -9,6 +10,10 @@ export interface ButtonProps {
   label: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'text';
+  /** Before the label (the share mark on "Share invitation"). */
+  icon?: LucideIcon;
+  /** After the label (the arrow on "Continue" at sign-up). */
+  trailingIcon?: LucideIcon;
   /** Inline spinner replaces the label; the width stays the same and presses are ignored. */
   loading?: boolean;
   disabled?: boolean;
@@ -28,6 +33,8 @@ export function Button({
   label,
   onPress,
   variant = 'primary',
+  icon: Icon,
+  trailingIcon: TrailingIcon,
   loading = false,
   disabled = false,
   fullWidth,
@@ -67,9 +74,13 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={variant === 'primary' ? colors.onPrimary : colors.primaryLight} />
       ) : (
-        <Text variant="bodyStrong" color={labelColor} numberOfLines={1}>
-          {label}
-        </Text>
+        <View style={styles.label}>
+          {Icon ? <Icon size={18} color={colors[labelColor]} strokeWidth={1.75} /> : null}
+          <Text variant="bodyStrong" color={labelColor} numberOfLines={1}>
+            {label}
+          </Text>
+          {TrailingIcon ? <TrailingIcon size={18} color={colors[labelColor]} strokeWidth={1.75} /> : null}
+        </View>
       )}
       {/* Keeps the width of the label while the spinner shows */}
       {loading ? (
@@ -94,6 +105,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  label: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   textVariant: { minHeight: layout.touchTarget, paddingHorizontal: 8 },
   sizer: { height: 0, opacity: 0, overflow: 'hidden' },
 });

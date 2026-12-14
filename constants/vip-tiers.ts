@@ -72,7 +72,3 @@ export function getVipTierByVolume(volume30d: number): VipTier {
 export function getVipTierByLevel(level: number): VipTier {
   return VIP_TIERS.find(t => t.level === level) || VIP_TIERS[0];
 }
-
-export function calculateFee(amount: number, tier: VipTier): number {
-  return amount * (tier.feePercent / 100);
-}

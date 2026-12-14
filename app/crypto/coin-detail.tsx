@@ -1,266 +1,222 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Animated, ActivityIndicator } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { Image } from 'expo-image';
-import { useQuery } from '@tanstack/react-query';
-import { Info, Tag, Clock, Globe, TrendingUp } from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshControl, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Haptics from 'expo-haptics';
+import { SearchX } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
-import FeatureRestrictionNotice from '@/components/FeatureRestrictionNotice';
 import { useApi } from '@/contexts/ApiContext';
+import { useCryptoApi } from '@/contexts/app/CryptoApiContext';
 import { useMarketPrefs } from '@/contexts/MarketPrefsContext';
-import { api } from '@/services/api';
-import type { MarketTicker } from '@/types/market';
-import { formatCompactUsd, formatSignedPercent } from '@/utils/market';
-
+import { useOffline } from '@/hooks/useOffline';
+import { useWatchToggle } from '@/hooks/useWatchToggle';
+import { layout } from '@/constants/layout';
 import { CryptoLogo } from '@/utils/crypto';
+import { Card } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { InfoLine } from '@/components/ui/InfoLine';
+import { Screen } from '@/components/ui/Screen';
+import { ScreenBar } from '@/components/ui/ScreenBar';
+import { TradeActionRow, useTradeActions } from '@/components/assets/TradeActionRow';
+import { ActivitySection } from '@/components/crypto/coin/ActivitySection';
+import { CoinHero, CoinHeroSkeleton } from '@/components/crypto/coin/CoinHero';
+import { FactsSection } from '@/components/crypto/coin/FactsSection';
+import { HoldingSection, type CoinHolding } from '@/components/crypto/coin/HoldingSection';
+import type { CoinActivity } from '@/components/crypto/coin/coinData';
+import { useCoinActivity, useCoinSnapshot } from '@/components/crypto/coin/hooks';
+import { findWalletAsset, isUnpriced, networkHoldings, stripTestPrefix } from '@/components/assets/holdings';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { ListSkeleton } from '@/components/ui/ListSkeleton';
 
-// Where the price chart will go. The backend has no price history yet, so the space says so instead of drawing a line.
-const CHART_HEIGHT = 200;
-
+/**
+ * One coin. Opened as `?symbol=BTC&coinId=BTC` from Home's market cards and the Markets lists, and as `?assetId=BTC`
+ * from Home's wallet cards. Any of the three names the coin; `coinId` wins, then `symbol`, then `assetId`.
+ */
 export default function CoinDetailScreen() {
-  const { colors, formatUsd } = useTheme();
-  const formatAmount = formatUsd;
-  const { getLivePrice, marketData } = useApi();
-  const { recordCoinView } = useMarketPrefs();
+  const router = useRouter();
+  const { colors, balanceVisible } = useTheme();
   const { coinId, symbol, assetId } = useLocalSearchParams<{ coinId?: string; symbol?: string; assetId?: string }>();
-  const [showFullDescription, setShowFullDescription] = useState(false);
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const rawTarget = (coinId || symbol || assetId || '').trim();
-  const target = rawTarget.toUpperCase();
+  const target = (coinId || symbol || assetId || '').trim();
 
-  const liveData = useMemo(
-    () =>
-      (marketData || []).find(
-        (m: MarketTicker) =>
-          m.symbol?.toUpperCase() === target || m.baseCoin?.toUpperCase() === target || m.id?.toString() === rawTarget,
-      ),
-    [marketData, rawTarget, target],
+  const { overview, overviewError, refetchOverview } = useApi();
+  const { withdrawableAssetsData } = useCryptoApi();
+  const { recordCoinView, isWatched } = useMarketPrefs();
+  const toggleWatch = useWatchToggle();
+
+  const snapshot = useCoinSnapshot(target);
+  const { coin } = snapshot;
+  const asset = useMemo(
+    () => findWalletAsset(overview?.crypto?.assets ?? [], coin?.symbol ?? target),
+    [overview?.crypto?.assets, coin?.symbol, target],
   );
+  const activity = useCoinActivity(asset?.tokenSymbol ?? coin?.symbol ?? null);
 
-  const {
-    data: fetchedTicker,
-    isLoading: tickerLoading,
-    isError: tickerError,
-  } = useQuery({
-    queryKey: ['api', 'market', 'ticker-details', target],
-    queryFn: async () => {
-      const response = await api.market.getTickerDetails(target, 'USD');
-      if (!response?.data) throw new Error('Market ticker not found');
-      return response.data;
-    },
-    enabled: Boolean(target) && !liveData,
-    staleTime: 5 * 60 * 1000,
-  });
+  const offline = useOffline(snapshot.error ?? overviewError ?? activity.error);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const coin = useMemo(() => {
-    const data = liveData ?? fetchedTicker;
-    if (!data) return undefined;
-
-    const coinSymbol = data.baseCoin || data.symbol || symbol || rawTarget;
-    const livePrice = getLivePrice(coinSymbol);
-
-    return {
-      id: String(data.id ?? data.cmcId ?? coinSymbol.toLowerCase()),
-      symbol: coinSymbol,
-      name: data.name || coinSymbol,
-      // Unknown stays unknown (shown as an en dash), never a made-up 0 or rank 1
-      price: livePrice ?? data.price ?? null,
-      change24h: data.change24h ?? data.percent_change_24h ?? null,
-      volume24h: data.volume24h ?? null,
-      marketCap: data.marketCap ?? null,
-      rank: data.rank ?? data.cmc_rank ?? null,
-      logo: data.logo || CryptoLogo(coinSymbol),
-    };
-  }, [liveData, fetchedTicker, symbol, rawTarget, getLivePrice]);
-
-  // Opening a coin adds it to Recently viewed on the Watchlist screen (kept on the device, newest first, 20 at most)
+  // Opening a coin adds it to Recently viewed on the Watchlist screen (kept on the device)
   const viewedSymbol = coin?.symbol;
   useEffect(() => {
     if (viewedSymbol) recordCoinView(viewedSymbol);
   }, [viewedSymbol, recordCoinView]);
 
-  useEffect(() => {
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 400,
-      useNativeDriver: true,
-    }).start();
-  }, [fadeAnim]);
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.allSettled([snapshot.refetch(), refetchOverview(), activity.refetch()]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [snapshot, refetchOverview, activity]);
 
-  const screenOptions = useMemo(
-    () => ({
-      headerStyle: { backgroundColor: colors.headerBg },
-      headerTintColor: colors.text,
-      title: coin?.name || target || 'Coin Detail',
-    }),
-    [colors.headerBg, colors.text, coin?.name, target],
+  const goBack = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/(tabs)')), [router]);
+
+  const name = coin?.name ?? asset?.tokenName ?? (target.toUpperCase() || 'Coin');
+  const ticker = coin?.symbol ?? (asset ? stripTestPrefix(asset.tokenSymbol) : target.toUpperCase());
+  const holdsKnown = overview !== null;
+  const { actions, run } = useTradeActions({
+    coin: { symbol: ticker, name },
+    holds: holdsKnown ? asset !== null : null,
+    offline,
+  });
+
+  const holding: CoinHolding | null = asset
+    ? {
+        quantity: asset.balance,
+        // The server values a coin it cannot price at 0: that is "no price yet", not $0.00
+        valueUsd: isUnpriced(Number(asset.balance), Number(asset.balanceInUsd), coin?.price ?? null)
+          ? null
+          : Number(asset.balanceInUsd),
+      }
+    : null;
+
+  const openActivity = useCallback(
+    (item: CoinActivity) => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      router.push({ pathname: '/transaction/crypto-transaction-detail', params: item.params } as never);
+    },
+    [router],
   );
 
-  if (!coin) {
+  // ---- States before the coin screen itself ----
+
+  const awaitingCoin = snapshot.isLoading && coin === null;
+  const unknown = !awaitingCoin && coin === null && asset === null;
+  const lookupFailed = unknown && snapshot.error !== null && snapshot.error !== undefined;
+
+  const refreshControl = (
+    <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} colors={[colors.primary]} />
+  );
+
+  if (awaitingCoin || unknown) {
     return (
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Stack.Screen options={screenOptions} />
-        {tickerLoading ? (
-          <ActivityIndicator style={styles.errorText} color={colors.primary} />
-        ) : (
-          <Text style={[styles.errorText, { color: colors.text }]}>
-            {tickerError ? 'Unable to load coin details' : 'Coin not found'}
-          </Text>
-        )}
-      </View>
+      <Screen testID="coin-detail-screen" refreshControl={refreshControl} header={<ScreenBar title="Coin" onBack={goBack} />}>
+        <View style={styles.stack}>
+          {awaitingCoin ? (
+            <>
+              <CoinHeroSkeleton />
+              <Skeleton height={layout.tileHeight} />
+              <ListSkeleton rows={4} variant="list" />
+            </>
+          ) : lookupFailed ? (
+            <ErrorBanner
+              tone={offline ? 'offline' : 'error'}
+              message={
+                offline
+                  ? "You're offline. Reconnect to see this coin."
+                  : "Couldn't load this coin. Check your connection, then try again."
+              }
+              onRetry={() => void snapshot.refetch()}
+            />
+          ) : (
+            <Card testID="coin-unknown">
+              <EmptyState
+                icon={SearchX}
+                title="We can't find that coin"
+                body="It may no longer be listed, or the link is out of date."
+                actionLabel="Browse markets"
+                onAction={() => router.replace('/(tabs)/markets' as never)}
+              />
+            </Card>
+          )}
+        </View>
+      </Screen>
     );
   }
 
-  const description = `${coin.name} (${coin.symbol}) is a digital cryptocurrency. Track real-time price, market cap, and trading volume on TENCOINX.`;
-  const { change24h } = coin;
-  const priceChange = coin.price !== null && change24h !== null ? coin.price * (change24h / 100) : null;
-  const changeColor = change24h === null ? colors.textSecondary : change24h >= 0 ? colors.success : colors.danger;
+  const partial = snapshot.error !== null && snapshot.error !== undefined && coin === null && !offline;
+  const hidden = !balanceVisible;
 
   return (
-    <Animated.View style={[styles.container, { backgroundColor: colors.background, opacity: fadeAnim }]}>
-      <Stack.Screen options={screenOptions} />
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-        <View style={styles.coinHeader}>
-          <Image source={{ uri: coin.logo }} style={styles.coinLogo} contentFit="contain" />
-          <View style={styles.coinTitleWrap}>
-            <Text style={[styles.coinSymbol, { color: colors.text }]}>
-              {coin.symbol} ({coin.symbol}) Price
-            </Text>
-          </View>
+    <Screen
+      testID="coin-detail-screen"
+      refreshControl={refreshControl}
+      header={<ScreenBar title="Coin" onBack={goBack} />}
+    >
+      <View style={styles.stack}>
+        {offline ? <ErrorBanner tone="offline" message="You're offline. Prices and balances may be out of date." /> : null}
+        {partial ? (
+          <ErrorBanner message="Couldn't load the market price. Your holding is shown below." onRetry={() => void snapshot.refetch()} />
+        ) : null}
+
+        <CoinHero
+          name={name}
+          symbol={ticker}
+          logoUri={coin?.logo ?? CryptoLogo(ticker)}
+          rank={coin?.rank ?? null}
+          price={coin?.price ?? null}
+          change24h={coin?.change24h ?? null}
+          watched={isWatched(ticker)}
+          onToggleWatch={() => void toggleWatch(ticker, name)}
+        />
+
+        <TradeActionRow actions={actions} run={run} testIDPrefix="coin-action" />
+      </View>
+
+      {/* With no balances loaded and a failed request, whether the coin is held is unknown: say nothing rather than "you hold none" */}
+      {holdsKnown || !overviewError ? (
+        <View style={styles.section}>
+          <HoldingSection
+            coinName={name}
+            symbol={ticker}
+            holding={holding}
+            loading={!holdsKnown}
+            networks={networkHoldings(withdrawableAssetsData, asset?.tokenSymbol ?? ticker)}
+            hidden={hidden}
+            onBuy={() => run('buy')}
+          />
         </View>
+      ) : null}
 
-        <View style={styles.priceSection}>
-          <Text style={[styles.priceMain, { color: colors.text }]}>
-            {coin.price === null ? '–' : `$${formatAmount(coin.price)}`}
-          </Text>
-          <Text style={[styles.priceChange, { color: changeColor }]}>
-            {priceChange === null || change24h === null
-              ? '– 24h'
-              : `${change24h >= 0 ? '+' : '−'}$${formatAmount(Math.abs(priceChange))} (${formatSignedPercent(change24h)}) 24h`}
-          </Text>
+      {coin ? (
+        <View style={styles.section}>
+          <FactsSection coin={coin} />
         </View>
+      ) : null}
 
-        <View style={styles.chartSection}>
-          <View style={[styles.chartEmpty, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <TrendingUp size={24} color={colors.textSecondary} strokeWidth={1.75} />
-            <Text style={[styles.chartEmptyText, { color: colors.textSecondary }]}>Price history coming soon</Text>
-          </View>
+      {asset !== null || activity.isLoading || activity.items.length > 0 || activity.error ? (
+        <View style={styles.section}>
+          <ActivitySection
+            symbol={ticker}
+            items={activity.items}
+            loading={activity.isLoading}
+            error={activity.error}
+            offline={offline}
+            onRetry={() => void activity.refetch()}
+            onOpen={openActivity}
+            onViewAll={() => router.push('/transaction/transactions' as never)}
+          />
         </View>
+      ) : null}
 
-        <FeatureRestrictionNotice feature="tradingEnabled" style={{ marginHorizontal: 20 }} />
-
-        <View
-          style={[styles.warningBanner, { backgroundColor: colors.warning + '15', borderColor: colors.warning + '30' }]}
-        >
-          <Info size={18} color={colors.info} />
-          <Text style={[styles.warningText, { color: colors.textSecondary }]}>
-            Cryptocurrency prices are highly volatile. Invest only what you can afford to lose.
-          </Text>
-        </View>
-
-        <View style={styles.aboutSection}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>About {coin.symbol}</Text>
-          <Text
-            style={[styles.aboutText, { color: colors.textSecondary }]}
-            numberOfLines={showFullDescription ? undefined : 3}
-          >
-            {description}
-          </Text>
-          <TouchableOpacity onPress={() => setShowFullDescription(!showFullDescription)}>
-            <Text style={[styles.seeMore, { color: colors.info }]}>
-              {showFullDescription ? 'Show less' : 'See more'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={[styles.statsCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.statsTitle, { color: colors.text }]}>Market stats</Text>
-
-          <View style={[styles.statRow, { borderBottomColor: colors.border }]}>
-            <View style={styles.statLeft}>
-              <Tag size={16} color={colors.primary} />
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Market Cap</Text>
-            </View>
-            <Text style={[styles.statValue, { color: colors.text }]}>{formatCompactUsd(coin.marketCap)}</Text>
-          </View>
-
-          <View style={[styles.statRow, { borderBottomColor: colors.border }]}>
-            <View style={styles.statLeft}>
-              <Clock size={16} color={colors.primary} />
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>24h change</Text>
-            </View>
-            <Text style={[styles.statValue, { color: changeColor }]}>{formatSignedPercent(change24h)}</Text>
-          </View>
-
-          <View style={[styles.statRow, { borderBottomColor: colors.border }]}>
-            <View style={styles.statLeft}>
-              <Globe size={16} color={colors.primary} />
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>24h Volume</Text>
-            </View>
-            <Text style={[styles.statValue, { color: colors.text }]}>{formatCompactUsd(coin.volume24h)}</Text>
-          </View>
-
-          <View style={[styles.statRow, { borderBottomColor: colors.border }]}>
-            <View style={styles.statLeft}>
-              <Globe size={16} color={colors.primary} />
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Popularity</Text>
-            </View>
-            <Text style={[styles.statValue, { color: colors.text }]}>{coin.rank === null ? '–' : `#${coin.rank}`}</Text>
-          </View>
-        </View>
-
-        <View style={{ height: 40 }} />
-      </ScrollView>
-    </Animated.View>
+      <View style={styles.section}>
+        <InfoLine tone="warning" text="Crypto prices change quickly. Only invest what you can afford to lose." />
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  scroll: { paddingBottom: 20 },
-  errorText: { fontSize: 16, textAlign: 'center', marginTop: 100 },
-  coinHeader: { alignItems: 'center', paddingTop: 12 },
-  coinLogo: { width: 48, height: 48, borderRadius: 24, marginBottom: 8 },
-  coinTitleWrap: { alignItems: 'center' },
-  coinSymbol: { fontSize: 14, fontWeight: '500' as const },
-  priceSection: { alignItems: 'center', paddingVertical: 16 },
-  priceMain: { fontSize: 36, fontWeight: '800' as const },
-  priceChange: { fontSize: 15, marginTop: 4, fontWeight: '500' as const },
-  chartSection: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24 },
-  chartEmpty: {
-    height: CHART_HEIGHT,
-    borderRadius: 16,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  chartEmptyText: { fontSize: 14, fontWeight: '500' as const },
-  warningBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginHorizontal: 20,
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 24,
-  },
-  warningText: { flex: 1, fontSize: 13, lineHeight: 18 },
-  aboutSection: { paddingHorizontal: 20, marginBottom: 24 },
-  sectionTitle: { fontSize: 18, fontWeight: '700' as const, marginBottom: 10 },
-  aboutText: { fontSize: 14, lineHeight: 22 },
-  seeMore: { fontSize: 14, fontWeight: '600' as const, marginTop: 6 },
-  statsCard: { marginHorizontal: 20, borderRadius: 16, borderWidth: 1, padding: 20 },
-  statsTitle: { fontSize: 18, fontWeight: '700' as const, marginBottom: 16 },
-  statRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 14,
-    borderBottomWidth: 0.5,
-  },
-  statLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  statLabel: { fontSize: 14 },
-  statValue: { fontSize: 15, fontWeight: '700' as const },
+  stack: { gap: layout.stackGap },
+  section: { marginTop: layout.sectionGap - 8 },
 });

@@ -1,367 +1,258 @@
-import React, { useState, useCallback } from "react";
+import React, { useCallback, useRef, useState } from 'react';
+import { Keyboard, StyleSheet, type TextInput } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Lock, Mail } from 'lucide-react-native';
+import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/hooks/useToast';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from "react-native";
-import { useRouter, useLocalSearchParams } from "expo-router";
-import {
-  Mail,
-  Lock,
-  Eye,
-  EyeOff,
-  ChevronLeft,
-  KeyRound,
-  ShieldCheck,
-} from "lucide-react-native";
-import { useTheme } from "@/contexts/ThemeContext";
-import NoticeModal from "@/components/NoticeModal";
-import { useAuth } from "@/contexts/AuthContext";
+  confirmPasswordProblem,
+  emailProblem,
+  newPasswordProblem,
+  normalizeEmail,
+  PASSWORD_RULE,
+} from '@/components/auth/login/authText';
+import { AuthScreen } from '@/components/auth/login/AuthScreen';
+import { CODE_LENGTH, RESEND_PAUSE_MS } from '@/components/auth/login/CodeStep';
+import { FailureBanner, RequestStatus } from '@/components/auth/login/RequestNotes';
+import { useAuthRequest } from '@/components/auth/login/useAuthRequest';
+import { useClearSecrets } from '@/components/auth/login/useClearSecrets';
+import { Button } from '@/components/ui/Button';
+import { CodeInput } from '@/components/ui/CodeInput';
+import { InfoLine } from '@/components/ui/InfoLine';
+import { ResultState } from '@/components/ui/ResultState';
+import { Text } from '@/components/ui/Text';
+import { TextField } from '@/components/ui/TextField';
 
+interface FormErrors {
+  email?: string;
+  code?: string;
+  password?: string;
+  confirmation?: string;
+}
+
+const UNKNOWN_OUTCOME =
+  "We couldn't confirm the change. Try logging in with your new password first. If that doesn't work, get a new code here.";
+
+/** Sets a new password with the emailed code. The server checks the code and the password together, in one request. */
 export default function ResetPasswordScreen() {
-  const { colors } = useTheme();
-  const { resetPassword } = useAuth();
+  const { resetPassword, forgotPassword } = useAuth();
   const router = useRouter();
+  const toast = useToast();
   const params = useLocalSearchParams<{ email?: string }>();
+  const sentTo = typeof params.email === 'string' && !emailProblem(params.email) ? normalizeEmail(params.email) : null;
 
-  const [email, setEmail] = useState(params.email ?? "");
-  const [code, setCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmNewPassword, setConfirmNewPassword] = useState("");
-
-  const [showNewPassword, setShowNewPassword] = useState(false);
-  const [showConfirmNewPassword, setShowConfirmNewPassword] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
-
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [verifyGateVisible, setVerifyGateVisible] = useState(false);
-  const [msgRes, setMsgRes] = useState<any | null>(null);
+  const reset = useAuthRequest();
+  const resend = useAuthRequest();
+  const confirmationRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const [typedEmail, setTypedEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [errorSignal, setErrorSignal] = useState(0);
+  const [cleared, setCleared] = useState(false);
   const [done, setDone] = useState(false);
+  // Opened from "Send code", a code went out a moment ago; opened on its own, one can be asked for now
+  const [resendAt, setResendAt] = useState<number | null>(() => (sentTo ? Date.now() + RESEND_PAUSE_MS : null));
 
-  const handleReset = useCallback(async () => {
-    if (!email.trim()) {
-      Alert.alert("Missing Email", "Please enter your email address.");
-      return;
-    }
-    if (code.length !== 6) {
-      Alert.alert(
-        "Invalid Code",
-        "Please enter the 6-digit code sent to your email.",
-      );
-      return;
-    }
-    if (newPassword.length < 6) {
-      Alert.alert("Weak Password", "Password must be at least 6 characters.");
-      return;
-    }
-    if (newPassword !== confirmNewPassword) {
-      Alert.alert("Password Mismatch", "New passwords do not match.");
-      return;
-    }
+  const clearSecrets = () => {
+    if (password !== '' || confirmation !== '') setCleared(true);
+    setCode('');
+    setPassword('');
+    setConfirmation('');
+  };
+  useClearSecrets(clearSecrets);
 
-    setIsSubmitting(true);
-    try {
-      const result = await resetPassword({
-        email,
-        code,
-        newPassword,
-        confirmNewPassword,
-      });
+  const email = sentTo ?? normalizeEmail(typedEmail);
+  const busy = reset.busy || resend.busy;
+  const waiting = reset.waitSeconds > 0;
 
-      if (result?.success) {
-        setDone(true);
-      } else {
-        setMsgRes({
-          success: false,
-          message: result?.message,
-          title: "Reset Unsuccessful",
-        });
-        setTimeout(() => setVerifyGateVisible(true), 100);
-      }
-    } catch (err: any) {
-      setMsgRes({
-        success: false,
-        message: err?.message ?? "Failed to reset password. Please try again.",
-        title: "Reset Failed",
-      });
-      setTimeout(() => setVerifyGateVisible(true), 100);
-    } finally {
-      setIsSubmitting(false);
+  const setError = useCallback((field: keyof FormErrors, message: string | undefined) => {
+    setErrors((current) => ({ ...current, [field]: message }));
+  }, []);
+
+  const submit = async () => {
+    const found: FormErrors = {
+      email: emailProblem(email),
+      code: code.length === CODE_LENGTH ? undefined : `Enter all ${CODE_LENGTH} digits of the code.`,
+      password: newPasswordProblem(password),
+      confirmation: confirmPasswordProblem(password, confirmation),
+    };
+    setErrors(found);
+    if (Object.values(found).some(Boolean)) {
+      setErrorSignal((count) => count + 1);
+      return;
     }
-  }, [
-    email,
-    code,
-    newPassword,
-    confirmNewPassword,
-    resetPassword,
-  ]);
+    Keyboard.dismiss();
+    resend.clearFailure();
+    const reply = await reset.run(() =>
+      resetPassword({ email, code, newPassword: password, confirmNewPassword: confirmation }),
+    );
+    if (reply === null) return;
+    clearSecrets();
+    if (reply.success) setDone(true);
+    // Wrong, used or expired: a new code is offered at once
+    else setResendAt(null);
+  };
+
+  const askForNewCode = async () => {
+    const problem = emailProblem(email);
+    setError('email', problem);
+    if (problem) return;
+    reset.clearFailure();
+    setError('code', undefined);
+    setCode('');
+    const reply = await resend.run(() => forgotPassword(email));
+    if (!reply?.success) return;
+    setResendAt(Date.now() + RESEND_PAUSE_MS);
+    toast('If the account exists, a new code is on its way.');
+  };
+
+  const goToLogin = () => router.dismissTo('/auth/login');
 
   if (done) {
     return (
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={styles.doneWrap}>
-          <View
-            style={[
-              styles.iconCircle,
-              { backgroundColor: colors.success + "15" },
-            ]}
-          >
-            <ShieldCheck size={42} color={colors.success} />
-          </View>
-          <Text
-            style={[
-              styles.title,
-              { color: colors.text, textAlign: "center" as const },
-            ]}
-          >
-            Password Reset
-          </Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            Your password has been updated. You can now sign in with your new
-            password.
-          </Text>
-          <TouchableOpacity
-            style={[
-              styles.primaryBtn,
-              { backgroundColor: colors.primary, width: "100%", marginTop: 25 },
-            ]}
-            onPress={() => router.replace("/auth/login" as any)}
-          >
-            <Text style={styles.primaryBtnText}>Go to Login</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      <ResultState
+        status="success"
+        title="Password changed"
+        body="Every device was logged out. Log in with your new password."
+        primary={{ label: 'Log in', onPress: goToLogin }}
+        testID="reset-done"
+      />
     );
   }
 
+  const failure = reset.failure ?? resend.failure;
+  // A refusal is about the code (the password was checked before sending); the rest belongs to the whole form
+  const codeRefusal = reset.failure?.kind === 'refused' ? reset.failure.message : undefined;
+  const banner = codeRefusal ? undefined : reset.failure?.kind === 'unknown' ? UNKNOWN_OUTCOME : failure?.message;
+  const passwordHelper = cleared && password === '' ? 'Cleared to keep it safe. Type it again.' : PASSWORD_RULE;
+
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.flex}
-      >
-        <ScrollView
-          contentContainerStyle={[styles.scroll, { paddingBottom: 200 }]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backBtn}
-          >
-            <ChevronLeft size={24} color={colors.text} />
-          </TouchableOpacity>
-
-          <View style={styles.headerSection}>
-            <View
-              style={[
-                styles.iconCircle,
-                { backgroundColor: colors.primary + "15" },
-              ]}
-            >
-              <KeyRound size={40} color={colors.primary} />
-            </View>
-            <Text style={[styles.title, { color: colors.text }]}>
-              Reset Password
-            </Text>
-            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-              Enter the code sent to your email and choose a new password.
-            </Text>
-          </View>
-
-          <View
-            style={[
-              styles.inputGroup,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Mail size={20} color={colors.textMuted} />
-            <TextInput
-              style={[styles.input, { color: colors.text }]}
-              placeholder="Email address"
-              placeholderTextColor={colors.textMuted}
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
-
-          <View
-            style={[
-              styles.inputGroup,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <ShieldCheck size={20} color={colors.textMuted} />
-            <TextInput
-              style={[styles.input, { color: colors.text, letterSpacing: 4 }]}
-              placeholder="6-Digit Code"
-              placeholderTextColor={colors.textMuted}
-              value={code}
-              onChangeText={(t) => setCode(t.replace(/\D/g, ""))}
-              keyboardType="number-pad"
-              maxLength={6}
-            />
-          </View>
-
-          <View
-            style={[
-              styles.inputGroup,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Lock size={20} color={colors.textMuted} />
-            <TextInput
-              style={[styles.input, { color: colors.text }]}
-              placeholder="New Password (min 6)"
-              placeholderTextColor={colors.textMuted}
-              value={newPassword}
-              onChangeText={setNewPassword}
-              secureTextEntry={!showNewPassword}
-            />
-            <TouchableOpacity
-              onPress={() => setShowNewPassword(!showNewPassword)}
-            >
-              {showNewPassword ? (
-                <EyeOff size={20} color={colors.textMuted} />
-              ) : (
-                <Eye size={20} color={colors.textMuted} />
-              )}
-            </TouchableOpacity>
-          </View>
-
-          <View
-            style={[
-              styles.inputGroup,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Lock size={20} color={colors.textMuted} />
-            <TextInput
-              style={[styles.input, { color: colors.text }]}
-              placeholder="Confirm New Password"
-              placeholderTextColor={colors.textMuted}
-              value={confirmNewPassword}
-              onChangeText={setConfirmNewPassword}
-              secureTextEntry={!showConfirmNewPassword}
-            />
-            <TouchableOpacity
-              onPress={() => setShowConfirmNewPassword(!showConfirmNewPassword)}
-            >
-              {showConfirmNewPassword ? (
-                <EyeOff size={20} color={colors.textMuted} />
-              ) : (
-                <Eye size={20} color={colors.textMuted} />
-              )}
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity
-            style={[
-              styles.primaryBtn,
-              {
-                backgroundColor: colors.primary,
-                opacity: isSubmitting ? 0.6 : 1,
-              },
-            ]}
-            onPress={handleReset}
-            disabled={isSubmitting}
-          >
-            <Text style={styles.primaryBtnText}>
-              {isSubmitting ? "Resetting..." : "Reset Password"}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            disabled={isSubmitting}
-            onPress={() => router.replace("/auth/login" as any)}
-            style={styles.switchLink}
-          >
-            <Text style={[styles.switchText, { color: colors.primary }]}>
-              Back to Login
-            </Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </KeyboardAvoidingView>
-
-      <NoticeModal
-        visible={verifyGateVisible}
-        onClose={() => setVerifyGateVisible(false)}
-        title={msgRes?.title}
-        message={msgRes?.message}
-        variant="danger"
-        secondaryLabel="Try again"
-        onSecondary={() => setVerifyGateVisible(false)}
-        showDismiss={false}
+    <AuthScreen
+      title="Set a new password"
+      body={
+        sentTo ? (
+          <>
+            If an account uses <Text variant="bodyStrong">{sentTo}</Text>, we emailed it a {CODE_LENGTH}-digit code. Look
+            in spam too.
+          </>
+        ) : (
+          `Enter your email address and the ${CODE_LENGTH}-digit code we sent to it.`
+        )
+      }
+      onBack={() => (router.canGoBack() ? router.back() : goToLogin())}
+      busy={busy}
+      errorFocusSignal={errorSignal}
+      testID="reset-password"
+    >
+      <FailureBanner message={banner} />
+      {sentTo ? null : (
+        <TextField
+          label="Email address"
+          required
+          icon={Mail}
+          value={typedEmail}
+          onChangeText={(text) => {
+            setTypedEmail(text);
+            setError('email', undefined);
+          }}
+          error={errors.email}
+            placeholder="Enter your email address"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="username"
+          testID="reset-email"
+        />
+      )}
+      <CodeInput
+        label="Reset code"
+        length={CODE_LENGTH}
+        value={code}
+        onChange={(value) => {
+          setError('code', undefined);
+          reset.clearFailure();
+          resend.clearFailure();
+          setCode(value);
+        }}
+        onComplete={() => passwordRef.current?.focus()}
+        error={errors.code ?? codeRefusal}
+        disabled={busy || waiting}
+        autoFocus={sentTo !== null}
+        // A new code could not be checked during the wait, and it would replace the one already in the inbox
+        resend={
+          waiting || resend.waitSeconds > 0
+            ? undefined
+            : { availableAt: resendAt, sending: resend.busy, onResend: () => void askForNewCode() }
+        }
+        testID="reset-code"
       />
-    </View>
+      <TextField
+        ref={passwordRef}
+        label="New password"
+        required
+        icon={Lock}
+        secure
+        value={password}
+        onChangeText={(text) => {
+          setPassword(text);
+          setError('password', undefined);
+        }}
+        onBlur={() => {
+          if (password !== '') setError('password', newPasswordProblem(password));
+        }}
+        helper={passwordHelper}
+        error={errors.password}
+        autoComplete="new-password"
+        textContentType="newPassword"
+        passwordRules="minlength: 8; maxlength: 72; required: lower; required: digit;"
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => confirmationRef.current?.focus()}
+        placeholder="Create a password"
+        testID="reset-new-password"
+      />
+      <TextField
+        ref={confirmationRef}
+        label="Confirm new password"
+        required
+        icon={Lock}
+        secure
+        value={confirmation}
+        onChangeText={(text) => {
+          setConfirmation(text);
+          setError('confirmation', undefined);
+        }}
+        onBlur={() => {
+          if (confirmation !== '') setError('confirmation', confirmPasswordProblem(password, confirmation));
+        }}
+        error={errors.confirmation}
+        autoComplete="new-password"
+        textContentType="newPassword"
+        returnKeyType="go"
+        onSubmitEditing={() => void submit()}
+        placeholder="Confirm your password"
+        testID="reset-confirm-password"
+      />
+      <InfoLine text="Changing your password logs you out on every device." />
+      <RequestStatus
+        request={{ slow: reset.slow || resend.slow, waitSeconds: reset.waitSeconds || resend.waitSeconds }}
+      />
+      <Button
+        label="Change password"
+        onPress={() => void submit()}
+        loading={reset.busy}
+        disabled={waiting || resend.busy}
+        testID="reset-submit"
+      />
+      <Button label="Back to log in" variant="text" onPress={goToLogin} disabled={busy} style={styles.center} />
+    </AuthScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  flex: { flex: 1 },
-  scroll: { flexGrow: 1, padding: 24, paddingTop: 60 },
-  backBtn: { width: 44, height: 44, justifyContent: "center", marginBottom: 8 },
-  headerSection: { alignItems: "center", marginBottom: 24 },
-  iconCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  title: { fontSize: 28, fontWeight: "800" as const },
-  subtitle: {
-    fontSize: 15,
-    marginTop: 8,
-    lineHeight: 22,
-    textAlign: "center" as const,
-  },
-  inputGroup: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    marginBottom: 14,
-  },
-  input: { flex: 1, fontSize: 16 },
-  primaryBtn: {
-    height: 56,
-    borderRadius: 16,
-    justifyContent: "center",
-    alignItems: "center",
-    marginTop: 6,
-    marginBottom: 16,
-  },
-  primaryBtnText: {
-    color: "#FFFFFF",
-    fontSize: 17,
-    fontWeight: "700" as const,
-  },
-  switchLink: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-    paddingVertical: 8,
-  },
-  switchText: { fontSize: 15, fontWeight: "600" as const },
-  doneWrap: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 24,
-  },
+  center: { alignSelf: 'center' },
 });

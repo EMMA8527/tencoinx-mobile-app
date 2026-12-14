@@ -108,7 +108,7 @@ interface BackendNotification {
   title?: string;
   body?: string;
   read?: boolean;
-  metadata?: Record<string, string>;
+  metaData?: Record<string, string>;
   createdAt?: string;
 }
 
@@ -144,7 +144,7 @@ const mapNotification = (raw: BackendNotification): SmartAlert => {
     severity: inferSeverity(type),
     timestamp: raw.createdAt ? new Date(raw.createdAt).getTime() : Date.now(),
     read: raw.read ?? false,
-    meta: raw.metadata,
+    meta: raw.metaData,
   };
 };
 
@@ -167,7 +167,9 @@ const isAlertPersistent = (alert: SmartAlert): boolean => {
   return false;
 };
 
+// Only news made on the phone expires. Dropping the server's own rows made Home's unread count disagree with the list
 const isAlertExpired = (alert: SmartAlert): boolean => {
+  if (!alert.id.startsWith("news-")) return false;
   if (isAlertPersistent(alert)) return false;
   return Date.now() - alert.timestamp > TWENTY_FOUR_HOURS_MS;
 };

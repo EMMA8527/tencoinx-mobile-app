@@ -47,3 +47,6 @@ yarn-error.*
 core
 node_modules
 .expo
+
+# Screenshots taken by dev/ui/shot.cjs
+docs/design/screens/app

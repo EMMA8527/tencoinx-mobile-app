@@ -1,16 +1,15 @@
 import { useCallback } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import createContextHook from "@nkzw/create-context-hook";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { OVERVIEW_QUERY_KEY, useApi } from "@/contexts/ApiContext";
 import { api } from "@/services/api";
-import { PAY_TRANSACTION_REFRESH_MS } from "@/constants/query-constants";
 
 export const [PayApiProvider, usePayApi] = createContextHook(() => {
   const { currency } = useTheme();
   const { overview, overviewLoading, refetchOverview } = useApi();
-  const { getToken, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { getToken } = useAuth();
   const queryClient = useQueryClient();
 
   const userPayoutAccountsQuery = useCallback(async () => {
@@ -22,7 +21,7 @@ export const [PayApiProvider, usePayApi] = createContextHook(() => {
   const bankResolveMutation = useMutation({
     mutationFn: async (params: { accountNumber: string; bankCode: string }) => {
       const token = await getToken();
-      if (!token) return [];
+      if (!token) throw new Error("Not authenticated");
       return api.bank.bankResolve(token, params);
     },
     // onSuccess: () => {},
@@ -38,7 +37,7 @@ export const [PayApiProvider, usePayApi] = createContextHook(() => {
       isDefault: boolean;
     }) => {
       const token = await getToken();
-      if (!token) return [];
+      if (!token) throw new Error("Not authenticated");
       return api.profile.addBank(token, params);
     },
   });
@@ -50,7 +49,7 @@ export const [PayApiProvider, usePayApi] = createContextHook(() => {
       isDefault: boolean;
     }) => {
       const token = await getToken();
-      if (!token) return [];
+      if (!token) throw new Error("Not authenticated");
       return api.profile.addMobileMoney(token, params);
     },
   });
@@ -58,7 +57,7 @@ export const [PayApiProvider, usePayApi] = createContextHook(() => {
   const deleteBankMutation = useMutation({
     mutationFn: async (id: string) => {
       const token = await getToken();
-      if (!token) return [];
+      if (!token) throw new Error("Not authenticated");
       return api.profile.deleteBank(token, id);
     },
   });
@@ -75,20 +74,8 @@ export const [PayApiProvider, usePayApi] = createContextHook(() => {
     return api.pay.getBeneficiaries(token);
   }, [getToken]);
 
-  const { data: transactionsQuery, isLoading: transactionsQueryLoading } = useQuery({
-    queryKey: ["api", "pay-transactions"],
-    queryFn: async () => {
-      const token = await getToken();
-      if (!token) return [];
-      return api.pay.getTransactions(token);
-    },
-    enabled: !authLoading && isAuthenticated,
-    refetchInterval: PAY_TRANSACTION_REFRESH_MS,
-    staleTime: PAY_TRANSACTION_REFRESH_MS / 2,
-  });
-
   const { mutateAsync: withdrawMutation, isPending: payWithdrawing } = useMutation({
-    mutationFn: async (params: { amount: string; payoutAccountId: string, pin: string }) => {
+    mutationFn: async (params: { idempotencyKey: string; amount: string; payoutAccountId: string; pin: string }) => {
       const token = await getToken();
       if (!token) throw new Error("Not authenticated");
       return api.pay.withdraw(token, params);
@@ -109,6 +96,7 @@ export const [PayApiProvider, usePayApi] = createContextHook(() => {
 
   const { mutateAsync: sendMutation, isPending: sendPending } = useMutation({
     mutationFn: async (params: {
+      idempotencyKey: string;
       receiverId: string;
       amount: string;
       note?: string;
@@ -176,9 +164,6 @@ export const [PayApiProvider, usePayApi] = createContextHook(() => {
     beneficiariesQuery,
     getBeneficiaries: beneficiariesQuery,
 
-    payTransactions: transactionsQuery?.data || [],
-    payTransLoading: transactionsQueryLoading,
-    payTransRefetch: transactionsQuery?.refetch,
     getPayTransaction: getTransaction,
 
     payWithdraw: withdrawMutation,

@@ -62,6 +62,10 @@ I={
 'bookmarkplus':'<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/><line x1="12" x2="12" y1="7" y2="13"/><line x1="15" x2="9" y1="10" y2="10"/>',
 'x':'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 'chevup':'<path d="m18 15-6-6-6 6"/>',
+'headset':'<path d="M3 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Zm0 0a9 9 0 1 1 18 0m0 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z"/><path d="M21 16v2a4 4 0 0 1-4 4h-5"/>',
+'percent':'<line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
+'layers':'<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
+'infinity':'<path d="M6 16c5 0 7-8 12-8a4 4 0 0 1 0 8c-5 0-7-8-12-8a4 4 0 1 0 0 8"/>',
 'inbox':'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
 }
 def ic(n,size='',label=None):
@@ -864,11 +868,14 @@ def copyfield(txt,kind='code',copied=False,label='Copy'):
     cls='figure tcx-code tcx-num' if kind=='code' else 'body tcx-ellipsis'
     ico=f'<span class="tcx-up">{ic("check")}</span>' if copied else ic('copy')
     return f'<div class="tcx-copyfield"><span class="{cls}">{txt}</span><button class="tcx-copyfield__btn tcx-press" aria-label="{"Copied" if copied else label}">{ico}</button></div>'
-def ref_code_card(copied=None):
-    return f'''<section class="tcx-card" aria-label="Your referral code" style="display:flex;flex-direction:column;gap:12px">
-  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span class="bodyStrong">Your referral code</span><div style="width:152px">{copyfield('TX8246','code',copied=='code','Copy referral code')}</div></div>
-  <div style="display:flex;flex-direction:column;gap:6px"><span class="bodyStrong">Your referral link</span>{copyfield('tencoinx.com/ref/TX8246','link',copied=='link','Copy referral link')}</div>
-  <div class="tcx-refgrid"><button class="tcx-btn tcx-btn--primary tcx-press">{ic("share")}Share invitation</button><button class="tcx-btn tcx-btn--secondary tcx-btn--icon tcx-press" aria-label="Show QR code">{ic("qr")}</button></div>
+def ref_code_card(copied=None,loading=False):
+    code=copyfield('TX8246','code',copied=='code','Copy referral code') if not loading else '<div class="tcx-skel" style="height:40px;border-radius:12px"></div>'
+    link=copyfield('tencoinx.com/ref/TX8246','link',copied=='link','Copy referral link') if not loading else '<div class="tcx-skel" style="height:40px;border-radius:12px"></div>'
+    dis=' aria-disabled="true"' if loading else ''
+    return f'''<section class="tcx-card" aria-label="Your referral code"{" aria-busy=\"true\"" if loading else ""} style="display:flex;flex-direction:column;gap:12px">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span class="bodyStrong">Your referral code</span><div style="width:152px">{code}</div></div>
+  <div style="display:flex;flex-direction:column;gap:6px"><span class="bodyStrong">Your referral link</span>{link}</div>
+  <div class="tcx-refgrid"><button class="tcx-btn tcx-btn--primary tcx-press"{dis}>{ic("share")}Share invitation</button><button class="tcx-btn tcx-btn--secondary tcx-btn--icon tcx-press"{dis} aria-label="Show QR code">{ic("qr")}</button></div>
   <div class="tcx-targets" role="group" aria-label="Share with"><button class="tcx-target tcx-press"><span class="tcx-target__well">{ic("chat")}</span><span class="caption">WhatsApp</span></button><button class="tcx-target tcx-press"><span class="tcx-target__well">{ic("send")}</span><span class="caption">Telegram</span></button><button class="tcx-target tcx-press"><span class="tcx-target__well">{ic("sms")}</span><span class="caption">SMS</span></button><button class="tcx-target tcx-press"><span class="tcx-target__well">{ic("more")}</span><span class="caption">More</span></button></div>
 </section>'''
 C['ReferralCodeCard']=(doc('Referral',500,'Referral code card',ref_code_card()+'<div class="caption tcx-secondary">After tapping copy on the code</div>'+ref_code_card('code')),
@@ -906,12 +913,17 @@ Everything the user needs to invite a friend, in one card: their code, their lin
 def stat_strip(vals=('12','8','₦56,400','₦12,300')):
     cells=[('users','Friends invited'),('shieldcheck','Active referrals'),('coins','Total earned'),('hourglass','Pending')]
     return '<section class="tcx-statstrip" aria-label="Your referrals">'+''.join(f'<div class="tcx-statstrip__cell" role="group" aria-label="{l}, {v}">{ic(i)}<span class="figure tcx-num tcx-ellipsis">{v}</span><span class="caption tcx-secondary">{l}</span></div>' for (i,l),v in zip(cells,vals))+'</section>'
-C['StatStrip']=(doc('Referral',280,'Stat strip',stat_strip()+'<div class="caption tcx-secondary">No referrals yet</div>'+stat_strip(('0','0','₦0.00','₦0.00'))),
+FACTS=[('percent','20%','Commission rate'),('layers','5','Commissions per friend'),('infinity','No limit','Friends you can invite')]
+def facts_strip(loading=False):
+    # The rate, the limit and the friends rule come from the server: while it loads, the figures are skeleton blocks.
+    cell=lambda i,v,l:(f'<div class="tcx-statstrip__cell" role="group" aria-label="{l}, {v}">{ic(i)}'+('<div class="tcx-skel" style="width:48px;height:15px;margin:3px 0 2px"></div>' if loading else f'<span class="figure tcx-num tcx-ellipsis">{v}</span>')+f'<span class="caption tcx-secondary">{l}</span></div>')
+    return f'<section class="tcx-statstrip tcx-statstrip--facts" aria-label="Programme facts"{" aria-busy=\"true\"" if loading else ""}>'+''.join(cell(*c) for c in FACTS)+'</section>'
+C['StatStrip']=(doc('Referral',420,'Stat strip','<div class="caption tcx-secondary">Four figures: the Refer &amp; earn summary</div>'+stat_strip()+'<div class="caption tcx-secondary">No referrals yet</div>'+stat_strip(('0','0','₦0.00','₦0.00'))+'<div class="caption tcx-secondary">Three facts: the programme at a glance (all from the server)</div>'+facts_strip()+'<div class="caption tcx-secondary">Facts while they load</div>'+facts_strip(True)),
 '''# StatStrip
 
-Four numbers in a row that summarise a programme: friends invited, active referrals, total earned and pending. Used on Refer & Earn; it is generic enough for any short set of related figures.
+Four numbers in a row that summarise a programme: friends invited, active referrals, total earned and pending. Used on Refer & Earn; it is generic enough for any short set of related figures. A **three-cell facts variant** (`statstrip--facts`) states the programme's terms at a glance, under the headline on Refer & earn and on Referral rules: commission rate, commissions per friend, and how many friends you can invite.
 
-**Provide:** four label and value pairs. Money values are strings already formatted with the currency symbol; counts are integers.
+**Provide:** four (or, for facts, three) label and value pairs. Money values are strings already formatted with the currency symbol; counts are integers. **For the facts, the rate (20%), the limit (5) and the friends rule are read from the server; the design never hard-codes them.**
 
 **Anatomy**
 - One `surface` card, `radius-card`, four equal cells divided by hairline `border` rules. Each cell is left-aligned: a 16pt neutral icon in `textSecondary`, the value in `figure` (15, tabular), the label in `caption` in `textSecondary`, wrapping to two lines.
@@ -920,11 +932,12 @@ Four numbers in a row that summarise a programme: friends invited, active referr
 
 **States**
 - **Zero:** the real zeros, "0" and "₦0.00". An empty programme is not an error.
-- **Loading:** a skeleton block per value, labels stay.
+- **Loading:** a skeleton block per value, labels stay (the facts variant shows the same).
 - **Error:** an en dash for each value and a Retry in the section above, not four separate errors.
+- **Facts cells** are the same cell: a 16 neutral icon (percent, layers, infinity), the value in `figure` ("20%", "5", "No limit"), the label in `caption` ("Commission rate", "Commissions per friend", "Friends you can invite"). Three cells share the width, so each label wraps to two lines at most. The reference puts the label above the value and draws coloured icon discs; ours keeps the StatStrip order (value, then label) and neutral icons.
 
 **Accessibility**
-- Each cell reads as "Total earned, 56,400 naira". The strip is a group labelled "Your referrals".
+- Each cell reads as "Total earned, 56,400 naira". The strip is a group labelled "Your referrals" (the facts strip: "Programme facts").
 
 **Do**
 - Keep the order from the front of the funnel (invited) to the money (earned, pending).
@@ -934,24 +947,24 @@ Four numbers in a row that summarise a programme: friends invited, active referr
 ''')
 
 # ---- StepFlow -------------------------------------------------------------------
-STEPS=[('Share your link','Send your code or link to a friend.'),('A friend joins','They sign up to TenCoinX with your code.'),('They trade','Their eligible buys and sells count.'),('You earn','You receive 20% of the trading fee in your referral wallet.')]
-def step_flow():
+STEPS=[('Share your link','Send your code or link to a friend.'),('A friend joins','They sign up with your code and verify their identity.'),('They trade','Their eligible trades count.'),('You earn 20%','You earn 20% of the trading fee, up to 5 times per friend.')]
+def step_flow(terms=True):
     li=''.join(f'<li class="tcx-step"><span class="tcx-step__n bodyStrong" aria-hidden="true">{i+1}</span><div><div class="bodyStrong">{t}</div><div class="caption tcx-secondary">{d}</div></div></li>' for i,(t,d) in enumerate(STEPS))
-    return f'<section class="tcx-card" aria-label="How it works" style="display:flex;flex-direction:column;gap:12px"><div class="tcx-section"><h2 class="headline" style="margin:0">How it works</h2><a class="tcx-link bodyStrong" href="#">Referral terms{ic("chev","16")}</a></div><ol class="tcx-steps">{li}</ol></section>'
+    return f'<section class="tcx-card" aria-label="How it works" style="display:flex;flex-direction:column;gap:12px"><div class="tcx-section"><h2 class="headline" style="margin:0">How it works</h2>{f'<a class="tcx-link bodyStrong" href="#">Referral terms{ic("chev","16")}</a>' if terms else ''}</div><ol class="tcx-steps">{li}</ol></section>'
 C['StepFlow']=(doc('Referral',330,'Step flow',step_flow()),
 '''# StepFlow
 
 "How it works": an ordered sequence the user follows, so numbering is the right device here (it is a real sequence, not a list of features).
 
-**Provide:** the steps in order, each with a short title and one line of explanation, and the route for the terms.
+**Provide:** the steps in order, each with a short title and one line of explanation, and the route for the terms. Step 4 states the rate and the limit as the programme does ("You earn 20% of the trading fee, up to 5 times per friend."); both come from the server.
 
 **Anatomy**
-- A `surface` card with a `headline` title and a "Referral terms" link in `primaryLight` on the right.
+- A `surface` card with a `headline` title and, optionally, a "Referral terms" link in `primaryLight` on the right. On the Referral rules screen the link is left out, because that screen is the terms.
 - A vertical list. Each step is a 24 numbered circle (a `primarySoft` wash over `surface`, a `primaryBorder` edge, the digit in `primaryLight`, tabular) joined to the next by a 1px `borderStrong` line, then the title in `bodyStrong` and the explanation in `caption`.
 - Vertical rather than the reference's four across: at 393 a horizontal row leaves each step 70 wide, which forces the text under 11 pt or into four lines. Vertical keeps the step title at 13.
 
 **States**
-- Static. It does not animate. The commission rate in step 4 comes from the server (the example shows 20%); if it is unknown, the step reads "You earn a share of the trading fee".
+- Static. It does not animate. If the rate or limit is unknown, step 4 reads "You earn a share of the trading fee".
 
 **Accessibility**
 - It is an ordered list (`ol`), so a screen reader says "list, 4 items" and "1 of 4". The digit circles are decorative and hidden from it, so the number is not read twice.
@@ -965,9 +978,10 @@ C['StepFlow']=(doc('Referral',330,'Step flow',step_flow()),
 ''')
 
 # ---- ReferralWalletCard ---------------------------------------------------------
-def ref_wallet(amount='₦44,100.00',sub='Available to withdraw',zero=False):
-    return (f'<button class="tcx-refwallet tcx-press" aria-label="Referral wallet, {sub.lower()}, {amount}"><span class="tcx-refwallet__well">{ic("wallet")}</span><span class="tcx-refwallet__text"><span class="headline" style="display:block">Referral wallet</span><span class="caption tcx-secondary">{sub}</span></span>'
-            f'<span class="title tcx-num {"tcx-secondary" if zero else "tcx-gold"}">{amount}</span><span class="tcx-chev">{ic("chev")}</span></button>')
+def ref_wallet(amount='₦44,100.00',sub='Available to withdraw',zero=False,loading=False):
+    fig='<span class="tcx-skel" style="width:96px;height:24px"></span>' if loading else f'<span class="title tcx-num {"tcx-secondary" if zero else "tcx-gold"}">{amount}</span>'
+    return (f'<button class="tcx-refwallet tcx-press"{" aria-busy=\"true\"" if loading else ""} aria-label="Referral wallet, {sub.lower()}, {"loading" if loading else amount}"><span class="tcx-refwallet__well">{ic("wallet")}</span><span class="tcx-refwallet__text"><span class="headline" style="display:block">Referral wallet</span><span class="caption tcx-secondary">{sub}</span></span>'
+            f'{fig}<span class="tcx-chev">{ic("chev")}</span></button>')
 C['ReferralWalletCard']=(doc('Referral',230,'Referral wallet card',ref_wallet()+'<div class="caption tcx-secondary">Nothing earned yet</div>'+ref_wallet('₦0.00','Nothing to withdraw yet',True)),
 '''# ReferralWalletCard
 
@@ -979,10 +993,10 @@ The commission the user has earned from referrals and can take out. It is the on
 - `surface`, `radius-hero` (16), a 1px `primaryBorder`, and in light mode `shadow-hero`: the same framing as the HeroCard, because it plays the same role on this screen.
 - Left to right: a 36 `surfaceLight` well with a `tint` wallet icon; the title "Referral wallet" (`headline`) over "Available to withdraw" (`caption`, `textSecondary`); the amount in `title` (18, tabular) in `primaryLight`; a chevron.
 - The whole card is one pressable that opens the withdrawal flow. There is no separate Withdraw button, so the screen keeps one primary action (Share invitation).
-- It sits pinned above the tab bar on Refer & Earn, as in the reference, so the balance is always in view.
+- It is pinned at the bottom of Refer & earn, as in the CEO's reference (that screen is pushed, so there is no tab bar), so the balance is always in view. Tapping it opens the ReferralWalletScreen, where Withdraw lives.
 
 **States**
-- **Zero:** "₦0.00" in `textSecondary` and "Nothing to withdraw yet". The card stays, so the user can see what they will earn; the press shows a toast, "Your referral earnings will appear here."
+- **Zero:** "₦0.00" in `textSecondary` and "Nothing to withdraw yet". The card stays, so the user can see what they will earn; it still opens the wallet, which explains.
 - **Loading:** a skeleton for the amount. **Hidden balances:** `••••••`, like every money figure in the app.
 - **Error:** an en dash for the amount and an inline Retry. Never show 0 for an unknown balance.
 
@@ -990,7 +1004,7 @@ The commission the user has earned from referrals and can take out. It is the on
 - Label: "Referral wallet, available to withdraw, 44,100 naira". Role button.
 
 **Do**
-- Show the amount in the currency the user is paid in (naira here).
+- Show the amount in the currency the wallet is held in. **Which currency that is (naira, dollars or the coin) is an open point:** the figures here are naira only because the reference's are.
 
 **Don't**
 - Don't add a gold-filled Withdraw button next to Share, and don't let this card compete with another gold border on the same screen.
@@ -1097,8 +1111,8 @@ The sign-up form, built from the CEO's reference (`references/ceo-2026-12-11/sig
 # ====================================================================================
 # Screens: 393 pt phone compositions from the components above
 # ====================================================================================
-def phone(body,tab='Home',bar=True,min_h=852,label='Screen'):
-    foot=tabbar(tab) if bar else '<div style="height:28px"></div>'
+def phone(body,tab='Home',bar=True,min_h=852,label='Screen',foot=None):
+    foot=foot if foot is not None else (tabbar(tab) if bar else '<div style="height:28px"></div>')
     return (f'<div class="tcx-phone" style="min-height:{min_h}px" role="group" aria-label="{label}">'
             f'<div class="tcx-status" aria-hidden="true"><span>9:41</span><i class="tcx-status__batt"></i></div><div class="tcx-phone__body">{body}</div>{foot}</div>')
 def screens(items):
@@ -1287,41 +1301,7 @@ The coins the user follows, plus the ones they looked at recently. Two tabs, sho
 - Price, 24h change, name, ticker, logo and a 7-day series per coin.
 ''')
 
-# ---- Refer & Earn ---------------------------------------------------------------
-refer_intro='<p class="body tcx-secondary" style="margin:0">Invite friends to TenCoinX and earn a share of the trading fees on every eligible trade.</p>'
-def refer_body(empty=False):
-    vals=('0','0','₦0.00','₦0.00') if empty else ('12','8','₦56,400','₦12,300')
-    wal=ref_wallet('₦0.00','Nothing to withdraw yet',True) if empty else ref_wallet()
-    return (screenbar('Refer & earn',None,end=ibtn('alert','How referral earnings work'))+refer_intro+ref_code_card()+stat_strip(vals)+step_flow()+wal)
-re_=screens([(refer_body(),None,'dark',None,{'min_h':900}),(refer_body(),None,'light',None,{'min_h':900}),(refer_body(True),None,'dark','no referrals yet',{'min_h':900})])
-C['ReferEarnScreen']=(doc('Screens',1150,'Refer and earn screen',re_,wide=True,themed=False),
-'''# ReferEarnScreen
-
-Invite friends and earn a share of their trading fees. **Designed only: Refer & Earn has no backend yet (D-013).** Commission, a referral wallet and payouts move money, so it needs a product spec (rate, eligibility, payout rules, abuse limits) before it is built. The CTO has accepted the screen as a design, not as work to build.
-
-**Primary action:** "Share invitation", the one gold-filled button on the screen.
-
-**Components:** ScreenBar (back, title, an info button for the programme terms), a one-sentence intro, ReferralCodeCard, StatStrip, StepFlow, ReferralWalletCard (the gold-bordered one figure, pinned at the end), and the TabBar. This is a pushed screen reached from Profile and a Home banner, so no tab is active.
-
-**Behaviour**
-- Copy a code or link: the icon becomes a check and "Copied" is announced.
-- Share opens the system share sheet with a message naming TenCoinX and the link. The QR button opens a sheet with the code as a QR image.
-- The wallet card opens the withdrawal flow (not built).
-
-**States**
-- **No referrals yet** (second phone): real zeros and "Nothing to withdraw yet". The code is still there, so the first invite is one tap away.
-- **Loading:** skeleton fields and strip; Share disabled. **Error:** an ErrorBanner replaces the code card with Retry; the rest stays.
-- **Offline:** the code and link still copy from cache; Share works; stats show the cached numbers.
-- **Programme paused or the user not eligible (KYC):** a NoticeCard above the code says why, and Share is disabled with that reason.
-
-**Data each screen needs** (none of this exists today)
-- A referral code per user, a link, and the commission rate for that user.
-- Referral counts: friends invited (sign-ups from the code), active referrals (those who have traded), total earned, and pending (earned, not yet released).
-- A referral wallet: a balance, the withdrawal flow, and the ledger entries behind it (**money: needs a CTO and product decision, and a ledger design**).
-- Attribution at sign-up (the code is captured), and fraud and self-referral rules.
-- Programme terms content.
-''')
-
+_pn[0]+=3  # the old Refer & earn screen drew 3 phones here; keeping the id suffixes of every later preview unchanged
 # ---- Create account -------------------------------------------------------------
 WAVES=('<svg class="tcx-waves tcx-waves--top" viewBox="0 0 220 140" aria-hidden="true"><path d="M220 0v118c-34-36-78-40-118-30C62 98 30 70 18 0Z"/><path class="tcx-waves__line" d="M220 34c-30 22-70 30-104 20C86 46 64 26 56 0"/></svg>'
        '<svg class="tcx-waves tcx-waves--bottom" viewBox="0 0 220 120" aria-hidden="true"><path d="M0 120V36c34 28 76 38 116 30 40-8 74 2 104 54Z"/><path class="tcx-waves__line" d="M0 78c38 22 80 26 118 18 34-7 62 4 84 24"/></svg>')
@@ -1867,6 +1847,395 @@ Where to send a physical card. It is the step after the user chooses "Physical c
 - Address validation and its error messages from the server.
 ''')
 
+_pn_saved=_pn[0]  # this block is generated after the cards; give the counter back so the Cover keeps its ids
+# ====================================================================================
+# Referral programme, second pass: the CEO's references of 2026-12-12 (referral-home, referral-rules) and the
+# official programme policy (docs-referral-programme.md, D-027). DESIGNED ONLY: no referral backend yet.
+# The rate, the limit, every amount and the minimum withdrawal come from the server, never from the app.
+# ====================================================================================
+def support(): return ibtn('headset','Contact support')
+def ref_bar(title,end=None): return screenbar(title,None,end=support() if end is None else end)
+
+# ---- CommissionProgress: the bar and the row ----------------------------------------
+STATUS={'active':('completed','Active',None),'completed':('neutral','Completed','check'),'unverified':('pending','Not verified yet','clock')}
+def cprog(n,done=False):
+    """Five pips, one per commission. A pip is on once that commission has been earned."""
+    pips=''.join(f'<i class="tcx-cprog__pip"{" data-on=\"true\"" if i<n else ""}></i>' for i in range(5))
+    return (f'<div class="tcx-cprog{" tcx-cprog--done" if done else ""}"><div class="tcx-cprog__bar" role="progressbar" aria-label="Commission progress" aria-valuemin="0" aria-valuemax="5" aria-valuenow="{n}" aria-valuetext="{n} of 5 commissions">{pips}</div>'
+            f'<span class="captionStrong tcx-num tcx-cprog__n" aria-hidden="true">{n} of 5</span></div>')
+def rrow(handle,joined,n,status):
+    cls,word,icon=STATUS[status]
+    return (f'<li class="tcx-rrow"><span class="tcx-listrow__well" aria-hidden="true">{ic("userround")}</span>'
+            f'<div class="tcx-rrow__id"><span class="bodyStrong tcx-ellipsis" style="display:block">{handle}</span><span class="caption tcx-secondary">Joined {joined}</span></div>'
+            f'<span class="tcx-chip tcx-chip--{cls} captionStrong tcx-rrow__chip">{ic(icon,"12") if icon else ""}{word}</span>'
+            f'<div class="tcx-rrow__prog">{cprog(n,status=="completed")}</div></li>')
+def rrow_skel():
+    return ('<li class="tcx-rrow" aria-hidden="true"><div class="tcx-skel" style="width:32px;height:32px;border-radius:999px"></div><div class="tcx-rrow__id"><div class="tcx-skel" style="width:84px;height:13px"></div><div class="tcx-skel" style="width:104px;height:11px;margin-top:5px"></div></div>'
+            '<div class="tcx-skel" style="width:56px;height:18px;border-radius:999px"></div><div class="tcx-rrow__prog"><div class="tcx-skel" style="height:11px"></div></div></li>')
+def rlist(rows,aria='Commission progress by friend',foot=''):
+    return f'<ul class="tcx-list tcx-rlist" aria-label="{aria}">{"".join(rows)}{foot}</ul>'
+REFS=[('@ch***ma','12 Dec',3,'active'),('@ib***im','8 Dec',5,'completed'),('@fa***ed','13 Dec',0,'unverified')]
+REFS_ALL=[('@ch***ma','12 Dec',3,'active'),('@ib***im','8 Dec',5,'completed'),('@fa***ed','13 Dec',0,'unverified'),('@ta***yo','5 Dec',1,'active'),
+          ('@ng***zi','2 Dec',2,'active'),('@oy***mi','28 Nov',5,'completed'),('@ke***ne','24 Nov',4,'active')]
+C['CommissionProgress']=(doc('Referral',560,'Commission progress',
+  '<div class="caption tcx-secondary">The bar: one pip per commission, 0 to 5</div><div class="tcx-card" style="display:flex;flex-direction:column;gap:12px">'+cprog(0)+cprog(1)+cprog(3)+cprog(5,True)+'</div>'
+  +'<div class="caption tcx-secondary">The row: a friend, their joined date, the status and the bar</div>'+rlist([rrow(*r) for r in REFS])
+  +'<div class="caption tcx-secondary">Loading</div>'+rlist([rrow_skel(),rrow_skel()],'Loading referrals')),
+'''# CommissionProgress
+
+How far each friend has taken the user's commission, on a scale of five. It is the heart of the referral dashboard (policy 6.5): "3 of 5" for one friend, "5 of 5" for another, "0 of 5" for someone who has not started. **Designed only: Refer & Earn has no backend yet.** Two parts: the **bar** and the **row** that carries it.
+
+**Provide:** per friend, a masked handle, the joined date, the commission count (0 to 5, from the server's commission counter), and a status: `active`, `completed` or `unverified`. The server sends the status; the app never infers it from the count.
+
+**The bar**
+- Five equal pips, 6 tall and 3 apart, one for each commission the friend can earn. A pip is **on** once that commission is earned. Five pips rather than a continuous bar, because the limit is five events and each one counts: 3 of 5 reads at a glance, and the same five steps are on the Referral rules screen.
+- On: `tint` (gold; `primary` is 2.0:1 on white in light mode, `tint` passes 3:1). Off: `borderStrong` at 45% opacity, which stays visibly empty on both surfaces. Beside it "3 of 5" in `captionStrong`, tabular. The number carries the meaning, so the bar never has to be read by colour.
+- **Completed** (5 of 5): the pips turn `textMuted` (4.8:1 on `surface` in dark, 5.0:1 in light; a mark needs 3:1), not green or gold. A completed friend has nothing more to earn, so the colour goes quiet: gold stays for friends who are still earning.
+- A `progressbar` with `aria-valuenow`, `aria-valuemax` 5 and `aria-valuetext` "3 of 5 commissions". The visible "3 of 5" is hidden from a screen reader so it is not read twice.
+
+**The row**
+- A 32 `surfaceLight` well with a person icon, then the **masked handle** (`bodyStrong`, "@ch***ma") over "Joined 12 Dec" (`caption`, `textSecondary`), then the status chip at the right; the bar takes its own line under the handle, full width of the text column. The reference put everything in one line; the second line gives the bar 150 pt instead of 80 and keeps every label at its size.
+- **A friend is never shown by full name.** The handle is masked by the server (first two and last two letters, "@ch***ma"), so the app never receives the full username of a friend. The referrer sees no phone, email or real name.
+- Rows live in one `surface` list (`radius-card`) with hairline separators inset 56, like ListRow. They are informational and do not navigate: no chevron, no pressed state. (A per-friend ledger detail is possible later.)
+- The joined date reads "12 Dec" in the current year and "12 Dec 2025" for an earlier one; its accessible label gives the whole date.
+
+**Status chip** (same shape as StatusChip, `captionStrong`)
+- **Active**: `success` on `successSoft`. The friend is earning you commission.
+- **Completed**: neutral (`surfaceLight`, `text`) with a check: the five commissions are earned and the entitlement has expired (policy 3.2). A word and an icon, not colour alone.
+- **Not verified yet**: `warning` on `primarySoft`, with a clock. A friend who joined but has not finished identity verification (policy 1) cannot earn you commission yet, so the bar is at 0 of 5 and the chip says why. Nothing the referrer can do speeds it up, so the row is not a button.
+- **What makes a friend "active"** (for example a first eligible trade) is an open point for the CTO. The design shows the three statuses the CEO's reference and the policy imply; if the programme needs another ("Verified, no trades yet"), it is one more chip.
+
+**States**
+- **Loading:** skeleton rows in the same layout, a well, two lines, a chip, a bar.
+- **Empty:** not drawn here: the section shows an EmptyState (see ReferEarnScreen).
+- **Error:** an ErrorBanner above the cached rows with Retry; if there are none, the banner replaces the list.
+
+**Do:** keep the order newest first. **Don't:** colour a friend's row by status, show a full name, or draw a bar as a percentage: it is five commissions, not 60%.
+''')
+
+# ---- CommissionTrack: the five-commission example ----------------------------------------
+def track():
+    ords=['1st','2nd','3rd','4th','5th']
+    li=''.join(f'<li class="tcx-track__step"><span class="tcx-track__node" aria-hidden="true">{ic("check","16")}</span><span class="bodyStrong">{o}</span><span class="caption tcx-secondary tcx-num">20%</span></li>' for o in ords)
+    end=f'<li class="tcx-track__step tcx-track__step--end"><span class="tcx-track__node tcx-track__node--off" aria-hidden="true">{ic("lock","14")}</span><span class="bodyStrong">6th and after</span><span class="caption tcx-secondary">No commission</span></li>'
+    return f'<ol class="tcx-track" aria-label="Commission per friend: 1st to 5th commission, 20% each; the 6th and after, no commission">{li}{end}</ol>'
+def example_card():
+    return (f'<section class="tcx-card" aria-label="Commission example" style="display:flex;flex-direction:column;gap:12px"><div><h2 class="headline" style="margin:0">Commission example</h2><span class="caption tcx-secondary">For each friend you refer</span></div>{track()}'
+            '<p class="body tcx-secondary" style="margin:0">For example, a $10.00 trading fee earns you $2.00. This is an illustration, not a guaranteed amount.</p></section>')
+C['CommissionTrack']=(doc('Referral',330,'Commission track',example_card()),
+'''# CommissionTrack
+
+The five-commission limit, drawn once so nobody has to read it: five gold steps, then a locked "6th and after: no commission". It is the "Commission example" on the Referral rules screen. **Designed only: Refer & Earn has no backend yet.**
+
+**Provide:** the commission rate and the limit, from the server. The track draws the limit as the count of earned steps, so a limit other than five would change the track, not the screen's code. The example amounts ("$10.00 earns $2.00") are the programme policy's own illustration (3.1) and must be labelled as one.
+
+**Anatomy**
+- A `surface` card with a `headline` title "Commission example" and, under it, "For each friend you refer" in `caption`. The limit is per friend (policy 3.3), and the title says so.
+- A row of six steps. The first five are a 28 circle filled with `tint` with a check in `onPrimary` (the same mark as the verified check: 9.5:1 in dark and 4.0:1 in light, a mark needs 3:1), joined by a 2 `primaryBorder` line. Under each circle the ordinal ("1st") in `bodyStrong` and "20%" in `caption`, `textSecondary`.
+- The sixth step is set apart by a hairline: a 28 circle with a 1.5 `borderStrong` outline and a lock, "6th and after" in `bodyStrong` and "No commission" in `caption`. It has no line to it. A lock and words, not a colour, say the entitlement has ended.
+- Under the track, one sentence on a worked example and that it is only an illustration.
+
+**Behaviour:** static. It does not animate and it is not a control. It shows the rule, not the user's progress (that is the CommissionProgress bar on their dashboard).
+
+**Accessibility:** an ordered list (`ol`) with a label that says the whole rule: "Commission per friend: 1st to 5th commission, 20% each; the 6th and after, no commission". The circles are decorative.
+
+**Do:** say "up to 5 times per friend" in the copy around it. **Don't:** use it to show real earnings, or fill it in as a progress control: the dashboard bar does that.
+''')
+
+# ---- ReferEarnScreen (updated to referral-home.jpg) ----------------------------------------
+def ref_headline():
+    return ('<div class="tcx-refhead"><h1 class="display" style="margin:0">Invite friends, earn <span class="tcx-gold">20%</span></h1>'
+            '<p class="body tcx-secondary" style="margin:0">Earn 20% of your friends\' trading fees on the first 5 eligible commissions from each friend.</p></div>')
+def ref_tabs(): return seg(['My referrals','Rules'],'My referrals','radio','Refer and earn')
+def ref_pinned(wallet): return f'<div class="tcx-pinned">{wallet}</div>'
+def progress_section(kind='data'):
+    if kind=='empty':
+        return section('Commission progress',end='<span></span>')+empty_card('users','No friends yet','Share your code or link. Friends who sign up with it show up here, with their progress towards 5 commissions.')
+    if kind=='loading':
+        return section('Commission progress',end='<span></span>')+rlist([rrow_skel() for _ in range(3)],'Loading referrals')
+    return section('Commission progress')+rlist([rrow(*r) for r in REFS])
+def refer_home(kind='data'):
+    vals=('0','0','₦0.00','₦0.00') if kind=='empty' else ('12','8','₦56,400','₦12,300')
+    load=kind=='loading'
+    stats=('<section class="tcx-statstrip" aria-busy="true" aria-label="Your referrals, loading">'+''.join(f'<div class="tcx-statstrip__cell">{ic(i)}<div class="tcx-skel" style="width:48px;height:15px;margin:3px 0 2px"></div><span class="caption tcx-secondary">{l}</span></div>' for i,l in [('users','Friends invited'),('shieldcheck','Active referrals'),('coins','Total earned'),('hourglass','Pending')])+'</section>') if load else stat_strip(vals)
+    wal=ref_wallet(loading=True) if load else (ref_wallet('₦0.00','Nothing to withdraw yet',True) if kind=='empty' else ref_wallet())
+    body=(ref_bar('Refer & earn')+ref_headline()+facts_strip(load)+ref_tabs()+stats+ref_code_card(loading=load)+progress_section(kind))
+    return body,ref_pinned(wal)
+def phones_ref(items):
+    out=[]
+    for fn,theme,cap,kw in items:
+        body,foot=fn()
+        out.append((body,None,theme,cap,dict(foot=foot,**kw)))
+    return screens(out)
+re_=phones_ref([(lambda:refer_home(),'dark',None,{'min_h':1200}),(lambda:refer_home(),'light',None,{'min_h':1200}),
+                (lambda:refer_home('empty'),'dark','no referrals yet',{'min_h':1200}),(lambda:refer_home('loading'),'dark','loading, skeletons in the exact layout',{'min_h':1200})])
+C['ReferEarnScreen']=(doc('Screens',1250,'Refer and earn screen',re_,wide=True,themed=False),
+'''# ReferEarnScreen
+
+Invite friends and earn 20% of their trading fees, on the first 5 eligible commissions from each friend. Built from the CEO's reference (`references/ceo-2026-12-12/referral-home.jpg`) in our night vault, not its purple, and to the official programme policy (`docs-referral-programme.md`). **Designed only: Refer & Earn has no backend yet.** The rate, the limit, every amount and every status on it come from the server: nothing drawn here is a rule, and the figures are the reference's own examples.
+
+**Primary action:** "Share invitation", the one gold-filled button on the screen. The screen's one gold border is the referral wallet card, pinned at the bottom.
+
+**Components:** ScreenBar (back, "Refer & earn", a support button), the headline, StatStrip in its facts variant, SegmentedControl (My referrals, Rules), StatStrip (four figures), ReferralCodeCard, SectionHeader with "View all", CommissionProgress rows, and ReferralWalletCard in a pinned footer. A pushed screen, so no tab bar.
+
+**Top to bottom (the reference's order)**
+1. **Title and support.** "Refer & earn" with the headset button at the right ("Contact support", hit 44). The reference has the TENCOINX logo between the back arrow and the headset; a pushed screen has none here, as on every other pushed screen.
+2. **Headline.** "Invite friends, earn 20%" in `display`, with "20%" in `primaryLight` (it is the programme's one figure), then "Earn 20% of your friends' trading fees on the first 5 eligible commissions from each friend." in `body`. This is the screen's one `display`, as on Create account; the money hero is the wallet card, in `title`. The 3D gift art, the coin and the purple glow of the reference are left out: gold-on-black illustration is for the promo card and empty states only.
+3. **Facts strip.** Commission rate 20%, Commissions per friend 5, Friends you can invite: No limit.
+4. **Segments.** "My referrals" and "Rules". Choosing Rules opens the Referral rules screen (pushed); going back returns here with My referrals selected.
+5. **Four figures.** Friends invited, Active referrals, Total earned, Pending (the reference's four, as one StatStrip rather than four tiles: a quiet card, and the figures line up).
+6. **Code and link.** The ReferralCodeCard: code with copy, link with copy, Share invitation, the QR button, then WhatsApp, Telegram, SMS and More.
+7. **Commission progress.** A SectionHeader with "View all" (opens the list), then up to three CommissionProgress rows: a friend's masked handle, joined date, "3 of 5" with its bar, and a status: Active, Completed, or "Not verified yet" for a friend at 0 of 5 who has not finished identity verification.
+8. **The referral wallet card**, pinned at the bottom, with the amount available to withdraw. Tapping it opens the ReferralWalletScreen.
+
+**Departures from the reference**
+- Sentence case throughout ("Refer & earn", "Share invitation", "Friends invited"), no logo in the bar, no purple, no glow, no gift art, a segmented control that follows our Segmented control recipe (gold wash, never a solid fill).
+- "Multiple Referrals: Unlimited" becomes "Friends you can invite: No limit", and the StatStrip order is value, then label. "Max per Referral: 5 Commissions" is "Commissions per friend: 5".
+- The reference shows full usernames ("User_004235"). Ours are **masked handles** ("@ch***ma") and never a full name.
+- The reference's link field shows "https://tencoinx.com/ref/TX8246". We show "tencoinx.com/ref/TX8246" and copy and share the full link.
+- The progress bar is five pips, not a continuous bar, and "Completed" is neutral rather than green (see CommissionProgress).
+
+**Behaviour**
+- Copy a code or link: the icon becomes a check and "Copied" is announced. Share opens the system share sheet with a message that names TenCoinX and carries the link. The QR button opens a sheet with the code as a QR image. Share targets open that app with the same message.
+- "View all" opens ReferralListScreen. The wallet card opens ReferralWalletScreen. The Rules segment opens ReferralRulesScreen.
+- A pull to refresh reloads everything. The figures update when a friend's trade earns a commission.
+
+**States**
+- **Phones shown:** dark; light; dark with no referrals yet; dark loading.
+- **No referrals yet:** real zeros ("0", "₦0.00"), the code and link still there so the first invite is one tap, an EmptyState in place of the list ("No friends yet", one line on what happens; no second button, because Share invitation is the action), and the wallet card at "₦0.00, Nothing to withdraw yet".
+- **Loading:** the headline and labels stay; the facts, the four figures, the code and link, the rows and the wallet amount are skeletons in the same layout. Share is disabled until the code exists.
+- **Error:** an ErrorBanner under the segments ("Your referrals didn't load. Check your connection, then try again.") with Retry; the last known figures stay below it. If the code itself fails, the banner replaces the code card; Share stays disabled. A partial failure (for example only the progress list) puts the note in that section only.
+- **Offline:** the slim offline banner under the title. The code and link still copy from cache and Share works; the figures show their last values with their time. The wallet card still opens, and Withdraw there is disabled with "You're offline."
+- **Programme paused, or the user not eligible:** a NoticeCard above the code says why, and Share is disabled with that reason.
+- **Reduced motion:** nothing animates here apart from the copy tick and the skeleton shimmer, which stops.
+
+**Open points (the CTO decides; the design does not)**
+1. Which currency the referral wallet is held in (naira, dollars or the coin). The screen shows naira because the reference does.
+2. What makes a referral "active" (a first eligible trade? any trade in a period?).
+3. When pending becomes available (policy 6.4 and 7.2 say "settlement and validation").
+4. The minimum withdrawal.
+5. The facts strip and the Rules say "No limit" on friends, as the CEO's reference does. **The policy is silent on a cap on the number of friends** (3.3 only limits commissions per friend), so this is the CEO's statement, not the policy's. It must come from the server.
+
+**Data the screen needs** (none exists today)
+- A referral code, a link and the commission rate and limit for the user.
+- Counts: friends invited (attributed sign-ups), active referrals, total earned, pending.
+- Per friend: a masked handle, the joined date, the commission counter (0 to 5) and a status (`active`, `completed`, `unverified`), paged.
+- The referral wallet's available balance and its currency.
+- Attribution of the code at sign-up and the fraud and self-referral rules (policy 4 and 10). Programme terms.
+''')
+
+# ---- ReferralRulesScreen (new, referral-rules.jpg) ------------------------------------------------
+RULES=[('percent','Commission rate',"You earn 20% of the trading fee on each eligible trade, not of the trade amount.",'20%'),
+       ('layers','Commission limit','You can earn a commission up to 5 times from each friend.','5 times'),
+       ('infinity','Friends you can invite','Invite as many friends as you like.','No limit'),
+       ('shieldcheck','Eligibility','A friend must sign up with your code, verify their identity and make eligible trades.',None),
+       ('wallet','Earnings','Commissions are recorded in your referral wallet and become available to withdraw once they clear.',None),
+       ('upload','Withdrawal','Withdraw available earnings with the methods TENCOINX supports. Limits, a minimum and fees may apply.',None)]
+def rule(i,t,d,v):
+    chip=f'<span class="tcx-valuechip bodyStrong tcx-num">{v}</span>' if v else ''
+    return f'<li class="tcx-rule"><span class="tcx-listrow__well" aria-hidden="true">{ic(i)}</span><div class="tcx-rule__text"><div class="bodyStrong">{t}</div><div class="body tcx-secondary">{d}</div></div>{chip}</li>'
+def rules_card():
+    return f'<section class="tcx-card" aria-label="Key referral rules" style="display:flex;flex-direction:column;gap:4px"><h2 class="headline" style="margin:0 0 4px">Key referral rules</h2><ul class="tcx-rules">{"".join(rule(*r) for r in RULES)}</ul></section>'
+def important_note():
+    return (f'<div class="tcx-notice" role="note" style="align-items:flex-start"><span class="tcx-notice__well">{ic("info")}</span><span class="tcx-notice__text"><span class="headline" style="display:block;margin-bottom:2px">Important</span>'
+            '<span class="body tcx-secondary">You earn 20% on the first 5 eligible commissions from each friend. After the 5th, that friend no longer earns you commission. Your friend can keep using TENCOINX as normal.</span></span></div>')
+def rules_body():
+    return (ref_bar('Referral rules')+'<p class="body tcx-secondary" style="margin:0">Understand how Refer &amp; earn works, what you earn and the conditions that apply.</p>'
+            +facts_strip()+step_flow(terms=False)+rules_card()+example_card()+important_note()
+            +"<p class=\"body tcx-secondary\" style=\"margin:0\">Taking part doesn't guarantee referral income. You earn commission only when a friend's eligible trades generate trading fees and the programme conditions are met. Cancelled, reversed or duplicate trades don't count.</p>")
+def phones_plain(items):
+    return screens([(b,None,t,c,dict(bar=False,**kw)) for b,t,c,kw in items])
+rl=phones_plain([(rules_body(),'dark',None,{}),(rules_body(),'light',None,{})])
+C['ReferralRulesScreen']=(doc('Screens',1800,'Referral rules screen',rl,wide=True,themed=False),
+'''# ReferralRulesScreen
+
+What the programme is, in plain words: how it works, six key rules, the five-commission example and the one note that matters. Built from the CEO's reference (`references/ceo-2026-12-12/referral-rules.jpg`) in our night vault, not its purple, with every fact taken from the official programme policy. **Designed only: Refer & Earn has no backend yet; the rate, the limit and the rules come from the server.**
+
+**Primary action:** none. This is a reading screen; the way back is the back button. The user's action, "Share invitation", is on the screen they came from.
+
+**Components:** ScreenBar (back, "Referral rules", a support button), a one-line intro, StatStrip (facts variant), StepFlow, a card of rule rows, CommissionTrack, a note, and a fine-print paragraph. A pushed screen, so no tab bar and no gold border: it carries no money figure of its own.
+
+**Top to bottom (the reference's order)**
+1. **Title, support and the one-line intro:** "Understand how Refer & earn works, what you earn and the conditions that apply."
+2. **Facts strip:** Commission rate 20%, Commissions per friend 5, Friends you can invite: No limit.
+3. **How it works.** StepFlow, four steps: Share your link; A friend joins ("They sign up with your code and verify their identity."); They trade ("Their eligible trades count."); You earn 20% ("You earn 20% of the trading fee, up to 5 times per friend."). Vertical, not four across (see StepFlow).
+4. **Key referral rules.** Six rows: an icon well, a title in `bodyStrong`, and one sentence in `body` (13, so the rule is read at the floor). Commission rate ("20%"), Commission limit ("5 times"), Friends you can invite ("No limit") each carry a gold value chip (`primarySoft` wash over `surface`, `primaryBorder`, `primaryLight`, `bodyStrong`; the same recipe as a selected filter chip, 4.55:1 in light). Eligibility, Earnings and Withdrawal have no chip.
+5. **Commission example, for each friend you refer.** CommissionTrack: five gold steps at 20%, then a locked "6th and after: No commission", and the policy's worked example as an illustration.
+6. **Important.** A note with an info icon: "You earn 20% on the first 5 eligible commissions from each friend. After the 5th, that friend no longer earns you commission. Your friend can keep using TENCOINX as normal."
+7. **Fine print.** "Taking part doesn't guarantee referral income. You earn commission only when a friend's eligible trades generate trading fees and the programme conditions are met. Cancelled, reversed or duplicate trades don't count." (Policy 13 and 8.2.)
+
+**Corrections to the reference, taken from the policy**
+- It says "up to 5 times per friend", never "up to 5 times" alone: the limit is per referred friend (3.2, 3.3). The reference's "(Up to 5 Times)" under "You Earn 20%" is the same statement made ambiguous.
+- Commission is **20% of the trading fee**, not of the trade (3.1). The Commission rate row says so.
+- "Commissions are automatically credited to your Referral Wallet" becomes "recorded in your referral wallet and become available to withdraw once they clear": the policy credits commissions "according to the applicable settlement and validation requirements" (7.2). **When pending becomes available is an open point.**
+- "Withdraw to your Fiat or Crypto wallet" becomes "with the methods TENCOINX supports; limits, a minimum and fees may apply". The policy (7.3) does not say fiat or crypto. **Which currency the wallet is held in, and the minimum, are open.**
+- The reference's green check circles on the last three rules say nothing the text does not, so they are dropped. The policy line that taking part does not guarantee income, which the reference lacks, is added.
+
+**Departures from the reference:** sentence case; no logo, 3D art, coin or shield artwork; no purple or glow; the steps are a vertical list; the five-step track is drawn at 393 with the sixth step set apart by a hairline and a lock.
+
+**Behaviour:** static and scrollable. It opens from the Rules segment, and from "Referral terms" if the terms link is shown elsewhere. Nothing on it is a control except the back and support buttons.
+
+**States:** the content is static, so loading is the page's text with the three facts as skeleton blocks until the server returns the rate and limit; if it cannot, the screen falls back to rule text without figures ("A share of the trading fee", "A limited number of commissions per friend") and an ErrorBanner with Retry, rather than showing a number it does not know. **Offline:** the last loaded rules stay. **Empty:** not applicable.
+
+**Accessibility:** one `h2` per card in order; the steps and the track are ordered lists; the value chips are text, not controls; the gold values pass 4.5:1 in both themes; all rule text is 13 pt.
+
+**Data the screen needs** (none exists today): the commission rate and the per-friend limit from the server; the programme wording, versioned, with the terms link (policy 11 says any amendment is announced through official channels).
+''')
+
+# ---- ReferralWalletScreen (new: policy section 7, no CEO reference) ---------------------------------
+MIN_REASON='The minimum withdrawal is ₦5,000.00. You need ₦3,800.00 more.'
+def wallet_hero(avail='₦44,100.00',total='₦56,400.00',pend='₦12,300.00',loading=False):
+    if loading:
+        return ('<section class="tcx-hero" aria-busy="true" aria-label="Referral wallet, loading"><div class="tcx-hero__body"><div class="tcx-skel" style="width:140px;height:16px"></div><div class="tcx-skel" style="width:190px;height:36px;margin-top:12px"></div></div>'
+                '<div class="tcx-hero__split"><div class="tcx-hero__half"><span class="bodyStrong">Total earned</span><div class="tcx-skel" style="width:70px;height:15px"></div></div><div class="tcx-hero__rule"></div><div class="tcx-hero__half"><span class="bodyStrong">Pending</span><div class="tcx-skel" style="width:70px;height:15px"></div></div></div></section>')
+    return (f'<section class="tcx-hero" aria-label="Referral wallet balance"><div class="tcx-hero__glow"></div><div class="tcx-hero__body"><div class="tcx-hero__top"><div class="tcx-hero__title"><span class="headline">Available to withdraw</span>'
+            f'<button class="tcx-iconbtn tcx-press" style="width:28px;height:28px;background:transparent;border:0" aria-label="Hide balances">{ic("eye","16")}</button></div></div>'
+            f'<div class="display tcx-num" style="margin-top:8px">{avail}</div></div>'
+            f'<div class="tcx-hero__split"><div class="tcx-hero__half"><span class="bodyStrong">Total earned</span><span class="figure tcx-num tcx-gold">{total}</span><span class="caption tcx-secondary">All your commissions</span></div><div class="tcx-hero__rule"></div>'
+            f'<div class="tcx-hero__half"><span class="bodyStrong">Pending</span><span class="figure tcx-num tcx-gold">{pend}</span><span class="caption tcx-secondary">Not available yet</span></div></div></section>')
+def wd_block(state):
+    """state: ok | min | kyc | zero | offline. The reason is body text at full strength: it is what the user needs in order to act."""
+    reasons={'min':MIN_REASON,'kyc':'Verify your identity to withdraw.','zero':'Nothing to withdraw yet. Commissions show here once your friends trade.'}
+    notice=(f'<button class="tcx-notice tcx-press"><span class="tcx-notice__well">{ic("shield")}</span><span class="tcx-notice__text"><span class="headline" style="display:block">Verify your identity to withdraw</span>'
+            f'<span class="caption tcx-secondary">Finish identity verification to take your earnings out. It takes a few minutes.</span></span><span class="tcx-chev">{ic("chev")}</span></button>') if state=='kyc' else ''
+    dis=state!='ok'
+    btn=f'<button class="tcx-btn tcx-btn--primary tcx-btn--block tcx-press"{" aria-disabled=\"true\" aria-describedby=\"wd-why\"" if dis else ""}>{ic("upload","18")}Withdraw</button>'
+    why=(f'<p class="body tcx-secondary" id="wd-why" style="margin:0;text-align:center">{reasons[state]}</p>' if dis else '<p class="caption tcx-secondary" style="margin:0;text-align:center">Minimum withdrawal ₦5,000.00. Limits and fees may apply.</p>')
+    return notice+btn+why
+def hrow(icon,title,sub,amt,amt_cls,chip_cls,chip,reason=None):
+    r=f'<span class="body tcx-secondary" style="display:block;margin-top:4px">{reason}</span>' if reason else ''
+    return (f'<button class="tcx-listrow tcx-press" style="width:100%;text-align:left;align-items:flex-start;padding-top:12px;padding-bottom:12px"><span class="tcx-listrow__well">{ic(icon)}</span>'
+            f'<span class="tcx-listrow__main"><span class="bodyStrong" style="display:block">{title}</span><span class="caption tcx-secondary">{sub}</span>{r}</span>'
+            f'<span class="tcx-listrow__end"><span class="figure tcx-num {amt_cls}">{amt}</span><span class="tcx-chip tcx-chip--{chip_cls} captionStrong">{chip}</span></span></button>')
+COMM=[('coins','Commission from @ch***ma','Commission 3 of 5, 12 Dec','₦1,200.00','','pending','Pending'),
+      ('coins','Commission from @ib***im','Commission 5 of 5, 11 Dec','+₦2,400.00','tcx-up','completed','Available'),
+      ('coins','Commission from @ta***yo','Commission 1 of 5, 9 Dec','+₦800.00','tcx-up','completed','Available'),
+      ('coins','Commission from @ng***zi','Commission 2 of 5, 8 Dec','₦950.00','','failed','Reversed')]
+WDS=[('upload','Withdrawal','13 Dec, 09:15','₦20,000.00','','completed','Successful',None),
+     ('upload','Withdrawal','14 Dec, 08:40','₦10,000.00','','pending','Pending',"We're processing it. We'll tell you when it's done."),
+     ('upload','Withdrawal','10 Dec, 16:22','₦5,000.00','','failed','Failed',"The payout didn't go through. The money is back in your available balance."),
+     ('upload','Withdrawal','6 Dec, 11:05','₦8,000.00','','failed','Reversed','The payout was returned. The money is back in your available balance.')]
+show_more=f'<button class="tcx-table__foot bodyStrong tcx-press" style="width:100%"><span>Show more</span>{ic("chev")}</button>'
+def history(active,empty=False,loading=False):
+    head=section('History',end='<span></span>')+seg(['Commissions','Withdrawals'],active,'tab','History')
+    if loading:
+        sk='<div class="tcx-listrow" aria-hidden="true"><div class="tcx-skel" style="width:32px;height:32px;border-radius:999px"></div><div style="flex:1"><div class="tcx-skel" style="width:60%;height:13px"></div><div class="tcx-skel" style="width:40%;height:11px;margin-top:6px"></div></div><div class="tcx-skel" style="width:64px;height:15px"></div></div>'
+        return head+f'<div class="tcx-list" aria-busy="true" aria-label="Loading history">{sk*3}</div>'
+    if empty:
+        if active=='Commissions': return head+empty_card('history','No commissions yet',"A commission shows here when a friend's eligible trade earns you one.")
+        return head+empty_card('upload','No withdrawals yet','Your withdrawals show here, with their status.')
+    if active=='Commissions': rows=''.join(hrow(i,t,s,a,c,k,ch) for i,t,s,a,c,k,ch in COMM)
+    else: rows=''.join(hrow(i,t,s,a,c,k,ch,r) for i,t,s,a,c,k,ch,r in WDS)
+    return head+f'<div class="tcx-list" role="list" aria-label="{active}">{rows}{show_more}</div>'
+def wallet_body(kind='ok',active='Commissions'):
+    if kind=='loading':
+        return ref_bar('Referral wallet')+wallet_hero(loading=True)+'<button class="tcx-btn tcx-btn--primary tcx-btn--block" aria-disabled="true" aria-busy="true" aria-label="Loading"><span class="tcx-spinner"></span></button>'+history('Commissions',loading=True)
+    if kind=='zero': return ref_bar('Referral wallet')+wallet_hero('₦0.00','₦0.00','₦0.00')+wd_block('zero')+history(active,empty=True)
+    if kind=='min': return ref_bar('Referral wallet')+wallet_hero('₦1,200.00')+wd_block('min')+history(active)
+    if kind=='kyc': return ref_bar('Referral wallet')+wallet_hero()+wd_block('kyc')+history(active)
+    return ref_bar('Referral wallet')+wallet_hero()+wd_block('ok')+history(active)
+wl_=phones_plain([(wallet_body('ok'),'dark',None,{}),(wallet_body('ok','Withdrawals'),'light','Withdrawals: successful, pending, failed and reversed',{}),
+                  (wallet_body('min'),'dark','Withdraw unavailable: below the minimum',{}),(wallet_body('kyc'),'light','Withdraw unavailable: identity not verified',{}),
+                  (wallet_body('zero'),'dark','nothing earned yet',{'min_h':700}),(wallet_body('loading'),'dark','loading, skeletons in the exact layout',{'min_h':700})])
+C['ReferralWalletScreen']=(doc('Screens',1500,'Referral wallet screen',wl_,wide=True,themed=False),
+'''# ReferralWalletScreen
+
+The referral wallet: what the user has earned from referrals, what they can take out, and the history of both. **There is no CEO reference for it: it is designed in this guide's language from section 7 of the official programme policy. Designed only: Refer & Earn has no backend yet, and this screen moves money, so it needs a product spec and a ledger design before it is built.** Every amount, the currency, the minimum and the fees come from the server.
+
+**Primary action:** "Withdraw", the one gold-filled button. The screen's one gold border is the balance card at the top.
+
+**Components:** ScreenBar (back, "Referral wallet", a support button), the HeroCard shell (the available amount and two figures), a NoticeCard (only when identity is not verified), Button, a SectionHeader, SegmentedControl (Commissions, Withdrawals), and a ListRow group with a "Show more" row. Reached from the wallet card on Refer & earn, so no tab bar.
+
+**Top to bottom (policy 7.1)**
+1. **Balance card.** "Available to withdraw" (`headline`, with the hide-balances eye) over the amount in `display`. Under a hairline, two halves: **Total earned** and **Pending** (`figure` in `primaryLight`, with a caption: "All your commissions" and "Not available yet"). The available amount is the hero because it is the one number the user can act on. The wallet is separate from the user's crypto and fiat balances, so it is not shown in them (7).
+2. **Withdraw** and, under it, one line: the minimum and "Limits and fees may apply" when it is available; the reason when it is not.
+3. **History.** Segments **Commissions** and **Withdrawals**, then a list and "Show more" (paged, 20 at a time, newest first).
+   - **Commissions:** "Commission from @ch***ma", "Commission 3 of 5, 12 Dec" (the commission event number, policy 9), the amount, and a chip: **Pending** (`warning`, the amount in `text`) or **Available** (`success`, the amount in `success` with "+"), or **Reversed** (`danger`, the amount in `text`).
+   - **Withdrawals:** the amount in `text` (a debit) with a chip: **Successful** (`success`), **Pending** (`warning`), **Failed** or **Reversed** (`danger`). Pending says what happens next ("We're processing it. We'll tell you when it's done."); Failed and Reversed give the reason in `body`, in plain words, and say where the money is. The reason and the status come from the server as an enum and a message, mapped with an exhaustive switch.
+   - The handle is masked, as everywhere a friend appears. A row opens its detail (a receipt for a withdrawal, the ledger entry for a commission). Not drawn.
+
+**When Withdraw is unavailable**
+- **Below the minimum** (third phone): Withdraw is dimmed to 40% and the reason sits under it at full strength: "The minimum withdrawal is ₦5,000.00. You need ₦3,800.00 more." The amount and the minimum are examples: both come from the server.
+- **Identity not verified** (fourth phone): a NoticeCard above the button, "Verify your identity to withdraw", opens KYC; Withdraw is dimmed with "Verify your identity to withdraw." under it.
+- **Nothing available** (fifth phone, a new user): "Nothing to withdraw yet. Commissions show here once your friends trade." and an EmptyState in the history.
+- A press on a dimmed Withdraw still speaks: it repeats the reason in a toast. The reason is also the button's `aria-describedby`. It is never just a dimmed button.
+- Other server-side reasons (a limit reached, a withdrawal already pending, the programme paused) use the same pattern: one plain sentence with the cause and the fix.
+
+**Withdrawing** is not drawn: tapping Withdraw opens the amount entry (the app's AmountInput, with the minimum and the available balance), then the confirmation sheet with the fee and the total, then the PIN. It moves money, so it asks for the PIN and uses an idempotency key. The policy's requirements (7.3): account verification, limits, a minimum, fees, security authorisation, regulatory requirements.
+
+**States**
+- **Phones shown:** dark (Commissions); light (Withdrawals, with all four statuses); dark below the minimum; light not verified; dark with nothing earned; dark loading.
+- **Loading:** skeletons for the balance card and the list; Withdraw is disabled with its spinner; the segments stay live.
+- **Error:** an ErrorBanner under the title with Retry; the last known balance stays below it, dimmed. A balance that is unknown shows an en dash, never 0, and Withdraw is disabled with "We couldn't load your balance."
+- **Offline:** the slim offline banner; the history shows from cache; Withdraw is disabled with "You're offline."
+- **Hidden balances:** the eye hides every figure on the screen (`••••••`) and is remembered, like everywhere.
+- **Empty history:** an EmptyState per segment, with no action (there is nothing for the user to do here but wait for friends to trade).
+
+**Open points (the CTO decides)**
+1. Which currency the wallet is held in; the figures are naira only as in the reference.
+2. The minimum withdrawal, and the fees.
+3. When pending becomes available (policy 6.4, 7.2).
+4. Which withdrawal methods exist (7.3: "the methods supported by TENCOINX"). The screen does not name one; the withdrawal flow will.
+5. Whether a reversed commission also shows a reason from the server (policy 10: rewards can be withheld, reversed or suspended).
+
+**Data the screen needs** (none exists today)
+- The wallet: available, total earned, pending, currency.
+- The commission ledger, newest first and paged: the friend's masked handle, the commission event number (1 to 5), the amount, the settlement status (`pending`, `available`, `reversed`) and the date (policy 9).
+- The withdrawals: amount, status (`pending`, `successful`, `failed`, `reversed`), date and a reason.
+- The minimum, the fee and the limits, the user's verification state, and the withdrawal flow itself with an idempotency key.
+''')
+
+# ---- ReferralListScreen (new) ---------------------------------------------------------------------------
+LIST_CHIPS=['All','Active','Completed']
+def list_chips(active):
+    return f'<div class="tcx-chips tcx-chips--fit" role="radiogroup" aria-label="Filter referrals">'+''.join(fchip(None,l,l==active) for l in LIST_CHIPS)+'</div>'
+def list_body(kind='all',active='All'):
+    sub=None if kind=='empty' else '12 friends invited'
+    bar=screenbar('My referrals',sub,end=support())
+    if kind=='loading':
+        return bar+list_chips('All')+'<div class="caption tcx-secondary" aria-hidden="true"><div class="tcx-skel" style="width:96px;height:11px"></div></div>'+rlist([rrow_skel() for _ in range(6)],'Loading referrals')
+    if kind=='empty':
+        return bar+list_chips('All')+empty_card('users','No friends yet','Share your code or link. Friends who sign up with it show up here, with their progress towards 5 commissions.')
+    if kind=='nocompleted':
+        return bar+list_chips('Completed')+empty_card('circlecheck','No completed referrals yet','A friend is completed when you have earned 5 commissions from them.')
+    rows=[r for r in REFS_ALL if active=='All' or r[3]==active.lower()]
+    shown,total=(len(rows),12) if active=='All' else (len(rows),8)
+    foot=f'<li class="tcx-listfoot"><button class="tcx-table__foot bodyStrong tcx-press" style="width:100%"><span>Show more</span>{ic("chev")}</button></li>'
+    return bar+list_chips(active)+f'<div class="caption tcx-secondary" aria-live="polite">Showing {shown} of {total}</div>'+rlist([rrow(*r) for r in rows],foot=foot)
+ll=phones_plain([(list_body(),'dark',None,{}),(list_body('all','Active'),'light','Active filter',{}),(list_body('empty'),'dark','no referrals yet',{'min_h':700}),
+                 (list_body('nocompleted'),'dark','a filter with no matches',{'min_h':700}),(list_body('loading'),'dark','loading, skeletons in the exact layout',{})])
+C['ReferralListScreen']=(doc('Screens',1250,'Referral list screen',ll,wide=True,themed=False),
+'''# ReferralListScreen
+
+Every friend the user has referred, with their commission progress, filtered and paged. It opens from "View all" in the Commission progress section of Refer & earn. **Designed only: Refer & Earn has no backend yet.** There is no CEO reference for it; it is the full list behind the home screen's three rows.
+
+**Primary action:** none. The screen is for reading and filtering, and there is no money figure on it.
+
+**Components:** ScreenBar (back, "My referrals", a one-line subtitle, a support button), FilterChip radiogroup (All, Active, Completed), a "Showing 7 of 12" caption, CommissionProgress rows in one list, and a "Show more" row. A pushed screen, so no tab bar.
+
+**Behaviour**
+- **Filters:** All, Active and Completed. A friend who is **Not verified yet** appears under **All** only: they are neither active nor completed. Choosing a chip re-queries the list from the top and announces the result ("Active, 8 friends"); the chips stay live while the list loads. One chip is always on.
+- **Paging:** 20 at a time, newest first (by joined date), with a "Showing 7 of 12" caption that updates, and a "Show more" row at the end that appends the next page (cursor-based). The row shows its spinner while it loads. If a page fails, an inline Retry sits in the row; the rows already there stay.
+- The rows are informational (see CommissionProgress): masked handle, joined date, "3 of 5" with its bar, and the status.
+- A friend's name, phone and email are never shown. The referrer sees only the masked handle.
+
+**States**
+- **Phones shown:** dark (All); light (Active); dark with no referrals yet; dark with a filter that has no matches ("No completed referrals yet", with what completes a friend); dark loading.
+- **No referrals yet:** an EmptyState, "No friends yet", with one line on what happens. No second button: sharing is on the Refer & earn screen, one back-tap away. The chips stay, so the screen does not change shape when the first friend arrives.
+- **A filter with no matches:** an EmptyState inside the card naming the cause.
+- **Loading:** six skeleton rows in the same layout; the chips stay live.
+- **Error:** an ErrorBanner under the chips with Retry; the cached rows stay below it.
+- **Offline:** the slim offline banner; the cached list shows with its time; Show more is disabled with "You're offline."
+
+**Accessibility:** the filters are a `radiogroup` (each a `radio`); the list is a list with a label; the count caption is a polite live region.
+
+**Open points:** what makes a friend "active" (see ReferEarnScreen). The completed count and the active count (8 here, matching the home screen) come from the server so the caption is exact.
+
+**Data the screen needs** (none exists today): a paged referral list (cursor) with a status filter: a masked handle, the joined date, the commission counter (0 to 5), the status, and the total for the current filter.
+''')
+
+
+_pn[0]=_pn_saved
 # ---- Cover: the same artwork in both themes -----------------------------------------
 _cv=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'cover.src.html')).read()
 _style=re.search(r'<style>(.*?)</style>',_cv,re.S).group(1).replace('html, body { margin:0; height:100%; }','html, body { margin:0; }').replace('overflow:hidden; }','}').replace('.cover {','.cover { background:var(--background);').replace('body { background','body.x { background')

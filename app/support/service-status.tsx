@@ -1,131 +1,147 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
+import { RefreshControl, StyleSheet, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
-  View, Text, StyleSheet, ScrollView,
-} from 'react-native';
-import { Stack } from 'expo-router';
-import {
-  Activity, CheckCircle, AlertTriangle,
-  Server, Shield, CreditCard, Wallet, Bell,
+  ArrowDownToLine,
+  ArrowLeftRight,
+  ArrowUpFromLine,
+  Bitcoin,
+  CircleCheck,
+  CreditCard,
+  Landmark,
+  PauseCircle,
+  Send,
+  WifiOff,
   Wrench,
+  type LucideIcon,
 } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
-import { useRemoteConfig, PlatformStatus } from '@/contexts/RemoteConfigContext';
+import { useRemoteConfig } from '@/contexts/RemoteConfigContext';
+import { spacing } from '@/constants/layout';
+import { useOffline } from '@/hooks/useOffline';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { InfoLine } from '@/components/ui/InfoLine';
+import { ListGroup } from '@/components/ui/ListGroup';
+import { ListRow } from '@/components/ui/ListRow';
+import { ListSkeleton } from '@/components/ui/ListSkeleton';
+import { NoticeCard } from '@/components/ui/NoticeCard';
+import { OfflineBanner } from '@/components/ui/OfflineBanner';
+import { Screen } from '@/components/ui/Screen';
+import { ScreenBar } from '@/components/ui/ScreenBar';
+import { serviceLines, summariseServices, type ServiceLine, type ServiceSummary } from '@/components/settings/serviceStatus';
 
-const SERVICE_LIST: {
-  name: string;
-  icon: typeof Server;
-  isUp: (status: PlatformStatus) => boolean;
-}[] = [
-  { name: 'Core Platform', icon: Server, isUp: () => true },
-  {
-    name: 'Payments',
-    icon: Wallet,
-    isUp: (s) => s.fiatDepositsEnabled && s.fiatWithdrawalsEnabled && s.fiatSendEnabled,
-  },
-  {
-    name: 'Crypto',
-    icon: Activity,
-    isUp: (s) => s.tradingEnabled && s.cryptoDepositsEnabled && s.cryptoWithdrawalsEnabled,
-  },
-  { name: 'Cards', icon: CreditCard, isUp: (s) => s.cardsEnabled },
-  { name: 'Verification', icon: Shield, isUp: () => true },
-  { name: 'Notifications', icon: Bell, isUp: () => true },
-];
+const ICONS: Record<ServiceLine['key'], LucideIcon> = {
+  fiatDepositsEnabled: ArrowDownToLine,
+  fiatWithdrawalsEnabled: Landmark,
+  fiatSendEnabled: Send,
+  cryptoDepositsEnabled: Bitcoin,
+  cryptoWithdrawalsEnabled: ArrowUpFromLine,
+  tradingEnabled: ArrowLeftRight,
+  cardsEnabled: CreditCard,
+};
+
+function SummaryNotice({ summary }: { summary: ServiceSummary }) {
+  switch (summary.state) {
+    case 'maintenance':
+      return (
+        <NoticeCard
+          icon={Wrench}
+          title="Maintenance in progress"
+          body={summary.message || 'Some things may not work until it is finished.'}
+        />
+      );
+    case 'paused':
+      return (
+        <NoticeCard
+          icon={PauseCircle}
+          title={summary.count === 1 ? 'One feature is paused' : `${summary.count} features are paused`}
+          body="Everything else is switched on."
+        />
+      );
+    case 'clear':
+      return <NoticeCard icon={CircleCheck} title="Nothing is paused" body="Every feature is switched on." />;
+  }
+}
 
 export default function ServiceStatusScreen() {
+  const router = useRouter();
   const { colors } = useTheme();
-  const { platformStatus } = useRemoteConfig();
+  const { isLoaded, platformStatus, refetchPlatformStatus } = useRemoteConfig();
+  const [error, setError] = useState<unknown>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const offline = useOffline(error);
 
-  const services = SERVICE_LIST.map((svc) => ({
-    ...svc,
-    affected: platformStatus.maintenanceMode || !svc.isUp(platformStatus),
-  }));
-  const affectedCount = services.filter((svc) => svc.affected).length;
-  const allOperational = affectedCount === 0;
+  const refresh = useCallback(async () => {
+    const result = await refetchPlatformStatus();
+    setError(result.isError ? result.error : null);
+  }, [refetchPlatformStatus]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
+
+  const pullToRefresh = async () => {
+    setRefreshing(true);
+    await refresh();
+    setRefreshing(false);
+  };
+
+  const failed = error !== null;
+  const summary = summariseServices(platformStatus);
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <Stack.Screen options={{ title: 'Service Status' }} />
-
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={[styles.overallStatus, { backgroundColor: allOperational ? colors.success + '12' : '#F5A623' + '12', borderColor: allOperational ? colors.success + '30' : '#F5A623' + '30' }]}>
-          {allOperational ? (
-            <CheckCircle size={28} color={colors.success} />
+    <Screen
+      header={<ScreenBar title="Service status" subtitle="What is switched on or paused" onBack={() => router.back()} />}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={() => void pullToRefresh()} tintColor={colors.tint} colors={[colors.tint]} />
+      }
+    >
+      <View style={styles.stack}>
+        {failed && isLoaded ? (
+          offline ? (
+            <OfflineBanner error={error} message="You're offline. This is from your last check." />
           ) : (
-            <AlertTriangle size={28} color="#F5A623" />
-          )}
-          <View style={styles.overallStatusInfo}>
-            <Text style={[styles.overallStatusTitle, { color: allOperational ? colors.success : '#F5A623' }]}>
-              {allOperational
-                ? 'All Systems Operational'
-                : platformStatus.maintenanceMode
-                  ? 'Maintenance In Progress'
-                  : 'Some Services Unavailable'}
-            </Text>
-            <Text style={[styles.overallStatusSub, { color: colors.textSecondary }]}>
-              {allOperational
-                ? 'All services are running normally'
-                : `${affectedCount} service${affectedCount !== 1 ? 's' : ''} affected`}
-            </Text>
-          </View>
-        </View>
+            <ErrorBanner message="Couldn't refresh. This is from your last check." onRetry={() => void refresh()} />
+          )
+        ) : null}
 
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>Services</Text>
-        <View style={styles.servicesGrid}>
-          {services.map((svc) => {
-            const Icon = svc.icon;
-            return (
-              <View
-                key={svc.name}
-                style={[styles.serviceCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
-              >
-                <View style={[styles.serviceIconWrap, { backgroundColor: svc.affected ? '#F5A623' + '18' : colors.success + '18' }]}>
-                  <Icon size={18} color={svc.affected ? '#F5A623' : colors.success} />
-                </View>
-                <Text style={[styles.serviceName, { color: colors.text }]}>{svc.name}</Text>
-                <View style={[styles.serviceStatusDot, { backgroundColor: svc.affected ? '#F5A623' : colors.success }]} />
-                <Text style={[styles.serviceStatusText, { color: svc.affected ? '#F5A623' : colors.success }]}>
-                  {svc.affected ? 'Degraded' : 'Operational'}
-                </Text>
-              </View>
-            );
-          })}
-        </View>
+        {!isLoaded && !failed ? <ListSkeleton variant="list" rows={7} /> : null}
 
-        {platformStatus.maintenanceMode && (
-          <View style={[styles.maintenanceBanner, { backgroundColor: colors.danger + '12', borderColor: colors.danger + '30' }]}>
-            <Wrench size={18} color={colors.danger} />
-            <View style={styles.maintenanceBannerInfo}>
-              <Text style={[styles.maintenanceBannerTitle, { color: colors.danger }]}>Platform Maintenance Mode</Text>
-              <Text style={[styles.maintenanceBannerDesc, { color: colors.textSecondary }]}>
-                {platformStatus.maintenanceMessage || 'The platform is currently under maintenance.'}
-              </Text>
-            </View>
-          </View>
-        )}
+        {!isLoaded && failed ? (
+          <EmptyState
+            icon={WifiOff}
+            title={offline ? "You're offline" : "Couldn't load the status"}
+            body="Check your connection, then try again."
+            actionLabel="Try again"
+            onAction={() => void refresh()}
+          />
+        ) : null}
 
-        <View style={{ height: 30 }} />
-      </ScrollView>
-    </View>
+        {isLoaded ? (
+          <>
+            <SummaryNotice summary={summary} />
+            <ListGroup header="Features">
+              {serviceLines(platformStatus).map((line) => (
+                <ListRow
+                  key={line.key}
+                  icon={ICONS[line.key]}
+                  title={line.title}
+                  status={line.on ? { label: 'On', tone: 'success' } : { label: 'Paused', tone: 'warning' }}
+                  testID={`service-${line.key}`}
+                />
+              ))}
+            </ListGroup>
+            <InfoLine text="This shows what TENCOINX has switched on or paused. It can't see problems at banks or other providers. If something isn't working, contact support." />
+          </>
+        ) : null}
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: { padding: 16 },
-  overallStatus: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 14, borderWidth: 1, marginBottom: 20 },
-  overallStatusInfo: { flex: 1 },
-  overallStatusTitle: { fontSize: 16, fontWeight: '800' as const },
-  overallStatusSub: { fontSize: 12, marginTop: 2 },
-  sectionTitle: { fontSize: 17, fontWeight: '800' as const, marginBottom: 12, marginTop: 8 },
-  servicesGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 20 },
-  serviceCard: { width: '47%' as any, borderRadius: 12, padding: 14, borderWidth: 1, alignItems: 'center', gap: 6, flexGrow: 1, flexBasis: '46%' },
-  serviceIconWrap: { width: 38, height: 38, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  serviceName: { fontSize: 13, fontWeight: '700' as const },
-  serviceStatusDot: { width: 7, height: 7, borderRadius: 4 },
-  serviceStatusText: { fontSize: 11, fontWeight: '600' as const },
-  maintenanceBanner: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 14, borderRadius: 12, borderWidth: 1, marginBottom: 16 },
-  maintenanceBannerInfo: { flex: 1 },
-  maintenanceBannerTitle: { fontSize: 14, fontWeight: '700' as const },
-  maintenanceBannerDesc: { fontSize: 12, marginTop: 4, lineHeight: 18 },
+  stack: { gap: spacing.xl },
 });

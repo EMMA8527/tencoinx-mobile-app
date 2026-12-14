@@ -1,8 +1,8 @@
 import { API_BASE_URL } from "@/constants/api";
+import { ApiError, isSessionRefusal, refusalText } from "./apiError";
 import { auth, bank, crypto as cryptoPaths, kyc, market as marketPaths, pay, platform, profile, user } from "./path";
 import {
   AuthLoginResponse,
-  AuthSignUpResponse,
   AuthVerifyResponse,
   FiatCurrenciesInfo,
   MeResponse,
@@ -42,6 +42,9 @@ interface StoredAuthSession {
 
 export const SESSION_IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5minutes
 const ACTIVITY_WRITE_THROTTLE_MS = 5000;
+/** Money requests wait on payment providers, so they get longer than reads before the app stops waiting. */
+const READ_TIMEOUT_MS = 30_000;
+const WRITE_TIMEOUT_MS = 60_000;
 
 let refreshSessionPromise: Promise<StoredAuthSession | null> | null = null;
 let lastRecordedActivityAt = 0;
@@ -118,6 +121,18 @@ export async function recordSessionActivity(): Promise<void> {
   await secureStorage.setItem(STORAGE_KEYS.LAST_ACTIVITY_AT, String(now));
 }
 
+/** `fetch` that rejects with an AbortError when nothing came back in time. The server may still have acted on it. */
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const isRead = (init.method ?? "GET").toUpperCase() === "GET";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), isRead ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function refreshAuthSessionOnce(): Promise<StoredAuthSession | null> {
   const currentRefreshToken = await secureStorage.getItem(
     STORAGE_KEYS.REFRESH_TOKEN,
@@ -125,10 +140,10 @@ async function refreshAuthSessionOnce(): Promise<StoredAuthSession | null> {
   if (!currentRefreshToken) return null;
 
   const refreshPaths = [auth.refreshToken, "/api/auth/refresh"];
-  let lastError: Error | null = null;
+  let lastError: ApiError | null = null;
 
   for (const refreshPath of refreshPaths) {
-    const res = await fetch(`${API_BASE_URL}${refreshPath}`, {
+    const res = await fetchWithTimeout(`${API_BASE_URL}${refreshPath}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -143,8 +158,9 @@ async function refreshAuthSessionOnce(): Promise<StoredAuthSession | null> {
       .catch(() => ({}))) as ApiResponse<AuthRefreshPayload>;
 
     if (!res.ok) {
-      lastError = new Error(
-        body.message ?? body.error ?? `Refresh failed: ${res.status}`,
+      lastError = new ApiError(
+        refusalText(body.message ?? body.error) ?? `Refresh failed: ${res.status}`,
+        res.status,
       );
       if (res.status === 404) continue;
       throw lastError;
@@ -234,25 +250,34 @@ async function request<T>(
   };
 
   const fetchRequest = (nextToken?: string) =>
-    fetch(url, {
+    fetchWithTimeout(url, {
       ...fetchOptions,
       headers: buildHeaders(nextToken),
     });
 
-  let res = await fetchRequest(authToken);
+  const readBody = async (response: Response) =>
+    (await response.json().catch(() => ({}))) as ApiResponse<T>;
 
-  if (res.status === 401 && canRefresh && (await hasRecentSessionActivity())) {
+  let res = await fetchRequest(authToken);
+  let body = await readBody(res);
+
+  if (
+    canRefresh &&
+    isSessionRefusal(res.status, body.message ?? body.error) &&
+    (await hasRecentSessionActivity())
+  ) {
     const refreshedSession = await refreshAuthSession();
     if (refreshedSession?.accessToken) {
       res = await fetchRequest(refreshedSession.accessToken);
+      body = await readBody(res);
     }
   }
 
-  const body = (await res.json().catch(() => ({}))) as ApiResponse<T>;
   if (!res.ok) {
-    const errMsg =
-      body.message ?? body.error ?? `Request failed: ${res.status}`;
-    throw new Error(errMsg);
+    throw new ApiError(
+      refusalText(body.message ?? body.error) ?? `Request failed: ${res.status}`,
+      res.status,
+    );
   }
 
   return unwrapApiResponse<T>(body);
@@ -265,6 +290,12 @@ export const api = {
 
     getFiatCurrencies: () =>
       request<{ data: FiatCurrenciesInfo[] }>(platform.fiatCurrencies),
+
+    /** Public. Read the body with `readTierLimits`. */
+    getKycTierRules: (currencyConfigId: string) =>
+      request<unknown>(
+        `${platform.kycRules}/${encodeURIComponent(currencyConfigId)}`,
+      ),
   },
 
   user: {
@@ -273,6 +304,14 @@ export const api = {
 
     overview: (token: string) =>
       request<StatusResponse & OverviewResponse>(user.overview, { token }),
+
+    /** Refused once the identity is verified, or while a check is running. */
+    updateName: (token: string, fullName: string) =>
+      request<StatusResponse>(user.name, {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({ fullName }),
+      }),
 
     changePassword: (data: {
       currentPassword: string;
@@ -317,6 +356,24 @@ export const api = {
         token,
       }),
 
+    /** Allowed once. */
+    updateUsername: (token: string, username: string) =>
+      request<StatusResponse>(user.username, {
+        method: "PATCH",
+        token,
+        body: JSON.stringify({ username }),
+      }),
+
+    logoutDevice: (token: string, deviceId: string) =>
+      request<StatusResponse>(user.deviceLogout, {
+        method: "POST",
+        token,
+        body: JSON.stringify({ deviceId }),
+      }),
+
+    logoutAll: (token: string) =>
+      request<StatusResponse>(user.logoutAll, { method: "POST", token }),
+
     deleteAccount: (
       token: string,
       params: { currentPassword: string; confirmDelete: boolean },
@@ -345,31 +402,6 @@ export const api = {
       request<StatusResponse & AuthVerifyResponse>(auth.verifyLogin, {
         method: "POST",
         body: JSON.stringify({ userId, code }),
-      }),
-
-    signup: (data: {
-      firstName: string;
-      lastName: string;
-      email: string;
-      password: string;
-      confirmPassword: string;
-      phone: string;
-      username: string;
-      country_id: string;
-      invitationCode?: string;
-      pin: string;
-      confirmPin: string;
-    }) =>
-      request<StatusResponse & AuthSignUpResponse>(auth.signup, {
-        method: "POST",
-        body: JSON.stringify(data),
-      }),
-
-    setPin: (token: string, pin: string) =>
-      request<{ success: boolean }>("/api/auth/pin/set", {
-        method: "POST",
-        token,
-        body: JSON.stringify({ pin }),
       }),
 
     forgotPassword: (email: string) =>
@@ -439,7 +471,7 @@ export const api = {
 
     withdraw: (
       token: string,
-      params: { amount: string; payoutAccountId: string },
+      params: { idempotencyKey: string; amount: string; payoutAccountId: string; pin: string },
     ) =>
       request<StatusResponse & any>(pay.withdraw, {
         method: "POST",
@@ -459,7 +491,7 @@ export const api = {
 
     send: (
       token: string,
-      params: { receiverId: string; amount: string; note?: string; pin: string },
+      params: { idempotencyKey: string; receiverId: string; amount: string; note?: string; pin: string },
     ) =>
       request<StatusResponse & any>(pay.send, {
         method: "POST",
@@ -498,6 +530,20 @@ export const api = {
   },
 
   profile: {
+    /** Opens the customer's own deposit account from their verified details. Asking again when one exists creates nothing. */
+    createVirtualAccount: (token: string) =>
+      request<StatusResponse>(profile.createVirtualAccount, { method: "POST", token }),
+
+    saveAddress: (
+      token: string,
+      address: { address: string; city: string; state: string },
+    ) =>
+      request<StatusResponse>(profile.address, {
+        method: "PUT",
+        token,
+        body: JSON.stringify(address),
+      }),
+
     sendPhoneOtp: (token: string, phoneNumber: string) =>
       request<StatusResponse>(profile.phoneOTP, {
         method: "POST",
@@ -701,7 +747,13 @@ export const api = {
         body: JSON.stringify(params),
       })
     },
-    sell: (token: string, params: { idempotencyKey: string; amount: number; token: string; network: string; pin: string; refundAddress?: string; }) => {
+    /** One of the customer's buys, with how to pay it. Read the body with `parseBuyOrder`. */
+    getBuy: (token: string, reference: string) =>
+      request<unknown>(`/api/crypto/buy/${encodeURIComponent(reference)}`, { token }),
+    /** Where a sale stands. Read the body with `readSale`. */
+    getSale: (token: string, reference: string) =>
+      request<unknown>(`/api/crypto/sell/${encodeURIComponent(reference)}`, { token }),
+    sell: (token: string, params: { idempotencyKey: string; amount: number; token: string; network: string; pin: string; payoutAccountId: string; minFiatAmount: string; refundAddress?: string; }) => {
       return request<any>("/api/crypto/sell", {
         method: "POST",
         token,

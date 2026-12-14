@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
+import { useColorScheme } from "react-native";
 import secureStorage from "@/utils/secureStorage";
 import createContextHook from "@nkzw/create-context-hook";
 import { Colors, ThemeColors } from "@/constants/colors";
@@ -11,12 +12,19 @@ import {
 import { getTranslation } from "@/constants/translations";
 
 type ThemeMode = "dark" | "light";
+/** What the customer chose. `system` follows the phone. */
+export type ThemePreference = ThemeMode | "system";
 
 const RATE_STORAGE_KEY = "tcx_usd_rate";
 const BALANCE_VISIBLE_KEY = "tcx_balance_visible";
 
 export const [ThemeProvider, useTheme] = createContextHook(() => {
-  const [mode, setMode] = useState<ThemeMode>("dark");
+  const [themePreference, setPreference] = useState<ThemePreference>("dark");
+  const phoneScheme = useColorScheme();
+  const mode: ThemeMode =
+    themePreference === "system"
+      ? phoneScheme === "light" ? "light" : "dark"
+      : themePreference;
   const [currencyInfo, setCurrencyInfo] = useState<CurrencyInfo>(
     () => findCurrency(DEFAULT_CURRENCY_CODE)!,
   );
@@ -38,8 +46,8 @@ export const [ThemeProvider, useTheme] = createContextHook(() => {
         ]);
         // Hidden balances are remembered between sessions; shown is the default
         if (storedBalanceVisible === "false") setBalanceVisible(false);
-        if (storedTheme === "light" || storedTheme === "dark")
-          setMode(storedTheme);
+        if (storedTheme === "light" || storedTheme === "dark" || storedTheme === "system")
+          setPreference(storedTheme);
         const found = findCurrency(storedCurrency);
         if (found) setCurrencyInfo(found);
         if (storedRate) {
@@ -57,11 +65,16 @@ export const [ThemeProvider, useTheme] = createContextHook(() => {
     void load();
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    const next: ThemeMode = mode === "dark" ? "light" : "dark";
-    setMode(next);
+  const setThemePreference = useCallback((next: ThemePreference) => {
+    setPreference(next);
     void secureStorage.setItem("tcx_theme", next);
-  }, [mode]);
+  }, []);
+
+  /** Home's sun and moon button: the other one of the two, whatever is showing now. */
+  const toggleTheme = useCallback(
+    () => setThemePreference(mode === "dark" ? "light" : "dark"),
+    [mode, setThemePreference],
+  );
 
   const setCurrency = useCallback((c: CurrencyInfo) => {
     // A rate only applies to the currency it was fetched for
@@ -144,12 +157,14 @@ export const [ThemeProvider, useTheme] = createContextHook(() => {
   return useMemo(
     () => ({
       mode,
+      themePreference,
       colors,
       currency,
       balanceVisible,
       lockedFunds,
       language,
       toggleTheme,
+      setThemePreference,
       setCurrency,
       syncCurrencyRate,
       toggleBalanceVisible,
@@ -163,12 +178,14 @@ export const [ThemeProvider, useTheme] = createContextHook(() => {
     }),
     [
       mode,
+      themePreference,
       colors,
       currency,
       balanceVisible,
       lockedFunds,
       language,
       toggleTheme,
+      setThemePreference,
       setCurrency,
       syncCurrencyRate,
       toggleBalanceVisible,

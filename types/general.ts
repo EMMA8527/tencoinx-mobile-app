@@ -1,17 +1,6 @@
 import { PaymentMethods } from "@/types/pay.types";
 import { ProfileFeatureFlags } from "@/types/platform";
 import { CryptoWalletAsset } from "@/types/crypto";
-import { CheckCircle, Clock, Loader, XCircle } from "lucide-react-native";
-
-export const statusConfig: Record<
-  TxStatus,
-  { color: string; icon: typeof CheckCircle; label: string }
-> = {
-  pending: { color: 'warning', icon: Clock, label: 'Pending' },
-  processing: { color: 'info', icon: Loader, label: 'Processing' },
-  completed: { color: 'success', icon: CheckCircle, label: 'Completed' },
-  failed: { color: 'danger', icon: XCircle, label: 'Failed' },
-};
 
 export interface StatusResponse {
   success?: boolean;
@@ -34,18 +23,8 @@ export interface AppUser {
   userType: "Personal" | "Business";
 }
 
-export interface AuthResponse {
-  token: string;
-  user: AppUser;
-}
-
 export interface AuthLoginResponse {
   userId: string;
-}
-
-export interface AuthSignUpResponse {
-  token?: string;
-  user: AppUser;
 }
 
 export interface WhiteBitWallet {
@@ -62,14 +41,6 @@ export interface WhiteBitMarketData {
   volume24h: number;
   high24h: number;
   low24h: number;
-}
-
-export interface isKYCVerifiedResponse {
-  data: {
-    kycStatus: string;
-    identityVerified: boolean;
-    session: string | null;
-  };
 }
 
 export interface PaymentMethod {
@@ -98,17 +69,6 @@ export interface AddMobileMoneyResponse {
   isDefault: boolean;
   verified?: boolean;
   createdAt?: string;
-}
-
-export interface BankInfo {
-  id?: number;
-  name: string;
-  code: string;
-}
-
-export interface BankResolve {
-  accountNumber: string;
-  accountName: string;
 }
 
 export interface MeResponse {
@@ -169,20 +129,6 @@ export interface AuthVerifyResponse {
   refreshToken?: string;
   expiresAt: string;
   user: AppUser;
-}
-
-export interface KYCDocumentTypesResponse {
-  countryCode: string;
-  data: {
-    type: string;
-    label: string;
-    description: string;
-    requiresIdNumber: boolean;
-    requiresDocumentUpload: boolean;
-    requiresBackImage: boolean;
-    estimatedMinutes: string;
-    recommended: boolean;
-  }[];
 }
 
 export interface FiatCurrenciesInfo {
@@ -251,27 +197,6 @@ export const STORAGE_KEYS = {
 } as const;
 
 export type TxStatus = "pending" | "processing" | "completed" | "failed";
-
-export interface MockTransaction {
-  id: string;
-  type:
-  | "deposit"
-  | "withdraw"
-  | "debit"
-  | "credit"
-  | "send"
-  | "request"
-  | "receive"
-  | "card_fund";
-  title: string;
-  sub: string;
-  amountLocal: number;
-  time: string;
-  status: TxStatus;
-  reference: string;
-  date: string;
-  method: string;
-}
 
 export interface OverviewExchangeRate {
   /** Local units per 1 USD used across the app (the Yellow Card sell rate). */

@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState } from "react-native";
 import secureStorage from "@/utils/secureStorage";
 import createContextHook from "@nkzw/create-context-hook";
+import { endsSession } from "@/services/apiError";
 import { api, recordSessionActivity, refreshAuthSession, SESSION_IDLE_TIMEOUT_MS } from "@/services/api";
 import { authenticateWithBiometrics } from "@/utils/biometric";
 import {
@@ -12,7 +13,7 @@ import {
 } from "@/constants/vip-tiers";
 import { AppUser, MeResponse, STORAGE_KEYS } from "@/types/general";
 import { hasSessionExpired, normalizeUser, normalizeVerificationStatus } from "@/utils";
-import { DeviceInfo, UserLocation, VerificationData } from "@/types/context.types";
+import { UserLocation, VerificationData } from "@/types/context.types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 async function hasRecentStoredActivity(): Promise<boolean> {
@@ -34,6 +35,11 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   const [user, setUser] = useState<AppUser | null>(null);
   const [userProfile, setUserProfile] = useState<MeResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  /** The app opened with a saved session but could not reach the server to load the account. The session is kept. */
+  const [launchFailed, setLaunchFailed] = useState<boolean>(false);
+  const [launchAttempt, setLaunchAttempt] = useState<number>(0);
+  /** The session ended by itself, so the log-in screen says why. */
+  const [sessionExpired, setSessionExpired] = useState<boolean>(false);
   const [hasLoggedInBefore, setHasLoggedInBefore] = useState<boolean>(false);
   const [userLocation, setUserLocationState] = useState<UserLocation>();
   const [vipTier, setVipTierState] = useState<VipTier>(VIP_TIERS[0]);
@@ -45,7 +51,6 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   const [hasAcceptedCardTerms, setHasAcceptedCardTermsState] =
     useState<boolean>(false);
   const [logoutLoading, setLogoutLoading] = useState<boolean>(false);
-  const [deleteLoading, setDeleteLoading] = useState<boolean>(false);
 
   // Live verification state purely derived from active userProfile (not cached)
   const verification: VerificationData = useMemo(() => {
@@ -86,6 +91,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       await Promise.all(writes);
       setUser(userData);
       setIsAuthenticated(true);
+      setSessionExpired(false);
       setHasLoggedInBefore(true);
     },
     [],
@@ -96,6 +102,9 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     setUser(null);
     setUserProfile(null);
 
+    // The next person to log in on this phone must not see cached balances
+    queryClient.clear();
+
     await Promise.all([
       secureStorage.removeItem(STORAGE_KEYS.TOKEN),
       secureStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN),
@@ -104,7 +113,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       secureStorage.removeItem(STORAGE_KEYS.USER),
       secureStorage.removeItem(STORAGE_KEYS.VERIFICATION),
     ]);
-  }, []);
+  }, [queryClient]);
 
   const clearLocalAppData = useCallback(async () => {
     await secureStorage.clear();
@@ -133,6 +142,9 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
 
   useEffect(() => {
     const loadAuth = async () => {
+      // Older versions kept the transaction PIN on the phone
+      void secureStorage.removeItem(STORAGE_KEYS.PIN);
+      let settled = true;
       try {
         const [
           token,
@@ -197,12 +209,14 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
 
           if (hasSessionExpired(exp_at)) {
             if (!(await hasRecentStoredActivity())) {
+              setSessionExpired(true);
               await clearAuthSession();
               return;
             }
 
             const refreshedSession = await refreshAuthSession();
             if (!refreshedSession) {
+              setSessionExpired(true);
               await clearAuthSession();
               return;
             }
@@ -220,14 +234,25 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
           await clearAuthSession();
         }
       } catch (e) {
-        console.warn("Failed to load auth:", e);
-        await clearAuthSession();
+        if (endsSession(e)) {
+          setSessionExpired(true);
+          await clearAuthSession();
+        } else {
+          // Offline or a server fault: keep the session, stay on the launch screen and offer another try
+          settled = false;
+          setLaunchFailed(true);
+        }
       } finally {
-        setIsLoading(false);
+        if (settled) setIsLoading(false);
       }
     };
     void loadAuth();
-  }, [clearAuthSession]);
+  }, [clearAuthSession, launchAttempt]);
+
+  const retryLaunch = useCallback(() => {
+    setLaunchFailed(false);
+    setLaunchAttempt((attempt) => attempt + 1);
+  }, []);
 
   const login = useCallback(
     async (
@@ -383,56 +408,6 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     [persistAuth],
   );
 
-  const signup = useCallback(
-    async (data: {
-      firstName: string;
-      lastName: string;
-      email: string;
-      username: string;
-      phone: string;
-      password: string;
-      confirmPassword: string;
-      country_id: string;
-      invitationCode?: string;
-      pin: string;
-      confirmPin: string;
-    }): Promise<{
-      success: boolean;
-      message: string;
-    }> => {
-      try {
-        const {
-          user: rawUser,
-          message,
-          success = false,
-        } = await api.auth.signup({
-          firstName: data.firstName,
-          lastName: data.lastName,
-          email: data.email,
-          username: data.username,
-          phone: data.phone,
-          password: data.password,
-          confirmPassword: data.confirmPassword,
-          country_id: data.country_id,
-          invitationCode: data.invitationCode,
-          pin: data.pin,
-          confirmPin: data.confirmPin,
-        });
-
-        // console.log("🚀 ~ SignupScreen ~ user:", rawUser);
-        if (rawUser && rawUser !== undefined) {
-          return { success, message };
-        }
-        return { success: false, message };
-        //
-      } catch (err: any) {
-        console.log("[Auth] signup failed,", err);
-        return { success: false, message: err?.message };
-      }
-    },
-    [],
-  );
-
   const forgotPassword = useCallback(
     async (
       email: string,
@@ -479,37 +454,6 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     [],
   );
 
-  const setPin = useCallback(async (pin: string): Promise<boolean> => {
-    try {
-      const token = await secureStorage.getItem(STORAGE_KEYS.TOKEN);
-      if (!token) return false;
-      await api.auth.setPin(token, pin);
-      await secureStorage.setItem(STORAGE_KEYS.PIN, pin);
-      return true;
-    } catch {
-      console.log(
-        "[Auth] Backend setPin failed, saving locally (offline mode)",
-      );
-      await secureStorage.setItem(STORAGE_KEYS.PIN, pin);
-      return true;
-    }
-  }, []);
-
-  const verifyPin = useCallback(async (pin: string): Promise<boolean> => {
-    try {
-      const storedPin = await secureStorage.getItem(STORAGE_KEYS.PIN);
-      if (storedPin && storedPin === pin) return true;
-      if (!storedPin) {
-        console.log("[Auth] No stored PIN, accepting any PIN (first-time)");
-        return true;
-      }
-      return false;
-    } catch {
-      console.log("[Auth] PIN verification error");
-      return false;
-    }
-  }, []);
-
   const getToken = useCallback(async (): Promise<string | null> => {
     await recordSessionActivity();
 
@@ -543,10 +487,12 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         const refreshedSession = await refreshAuthSession();
         if (refreshedSession?.accessToken) return false;
       } catch (err) {
-        console.log("[Auth] session refresh failed,", err);
+        // Offline or a server fault: the next check, 30 seconds later, tries again
+        if (!endsSession(err)) return false;
       }
     }
 
+    setSessionExpired(true);
     await clearAuthSession();
     return true;
   }, [clearAuthSession]);
@@ -616,36 +562,6 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     [],
   );
 
-  const forgotPin = useCallback(
-    async (
-      data:
-        | string
-        | {
-          email: string;
-        },
-    ): Promise<{
-      success: boolean;
-      message?: string;
-      data?: any;
-    }> => {
-      try {
-        const email = typeof data === "string" ? data : data.email;
-        const response = (await api.user.forgotPin(email)) as any;
-        const { success, message } = response;
-
-        return {
-          success: success ?? true,
-          message,
-          data: response?.data,
-        };
-      } catch (err: any) {
-        console.log("[User] forgotPin failed,", err);
-        return { success: false, message: err?.message };
-      }
-    },
-    [],
-  );
-
   const { mutateAsync: resetPin } = useMutation({
     mutationFn: (params: {
       email: string;
@@ -660,6 +576,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     try {
       const token = await getToken();
 
+      setSessionExpired(false);
       await clearAuthSession();
 
       await api.user.logout(token!);
@@ -668,42 +585,6 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       setLogoutLoading(false);
     }
   }, [clearAuthSession, getToken]);
-
-  const deleteAccount = useCallback(
-    async (params: { currentPassword: string; confirmDelete: boolean }) => {
-      setDeleteLoading(true);
-
-      try {
-        const token = await getToken();
-        if (!token) return;
-
-        const { success, message } = await api.user.deleteAccount(
-          token,
-          params,
-        );
-        // console.log("deleteAccount,", message);
-
-        if (success) {
-          setIsAuthenticated(false);
-          setUser(null);
-
-          await Promise.all([
-            secureStorage.removeItem(STORAGE_KEYS.TOKEN),
-            secureStorage.removeItem(STORAGE_KEYS.EXP_AT),
-            secureStorage.removeItem(STORAGE_KEYS.USER),
-          ]);
-        }
-
-        return { success, message };
-      } catch (err) {
-        console.log("[Auth] deleteAccount failed,", err);
-        // return { success: false, message: err?.message };
-      } finally {
-        setDeleteLoading(false);
-      }
-    },
-    [getToken],
-  );
 
   const setUserLocation = useCallback((location: UserLocation) => {
     setUserLocationState(location);
@@ -749,157 +630,6 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     }
   }, [getToken]);
 
-  const isWithdrawalBlocked = useCallback(async (): Promise<{
-    blocked: boolean;
-    hoursLeft: number;
-    reason?: string;
-  }> => {
-    try {
-      const [resetAt, switchAt] = await Promise.all([
-        secureStorage.getItem(STORAGE_KEYS.PIN_RESET_AT),
-        secureStorage.getItem(STORAGE_KEYS.DEVICE_SWITCH_AT),
-      ]);
-      const twentyFourHours = 24 * 60 * 60 * 1000;
-      const now = Date.now();
-
-      if (switchAt) {
-        const switchTime = new Date(switchAt).getTime();
-        const diff = now - switchTime;
-        if (diff < twentyFourHours) {
-          const hoursLeft = Math.ceil(
-            (twentyFourHours - diff) / (60 * 60 * 1000),
-          );
-          return { blocked: true, hoursLeft, reason: "device_switch" };
-        }
-      }
-
-      if (resetAt) {
-        const resetTime = new Date(resetAt).getTime();
-        const diff = now - resetTime;
-        if (diff < twentyFourHours) {
-          const hoursLeft = Math.ceil(
-            (twentyFourHours - diff) / (60 * 60 * 1000),
-          );
-          return { blocked: true, hoursLeft, reason: "pin_reset" };
-        }
-      }
-
-      return { blocked: false, hoursLeft: 0 };
-    } catch {
-      console.log("[Auth] Error checking withdrawal block");
-      return { blocked: false, hoursLeft: 0 };
-    }
-  }, []);
-
-  const generateDeviceId = useCallback(async (): Promise<string> => {
-    try {
-      const existing = await secureStorage.getItem(STORAGE_KEYS.DEVICE_ID);
-      if (existing) return existing;
-      const id = `dev_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-      await secureStorage.setItem(STORAGE_KEYS.DEVICE_ID, id);
-      return id;
-    } catch {
-      return `dev_${Date.now()}`;
-    }
-  }, []);
-
-  const checkActiveSession = useCallback(async (): Promise<boolean> => {
-    try {
-      const storedUser = await secureStorage.getItem(STORAGE_KEYS.USER);
-      const token = await secureStorage.getItem(STORAGE_KEYS.TOKEN);
-      return !!(storedUser && token);
-    } catch {
-      return false;
-    }
-  }, []);
-
-  const getDevices = useCallback(async (): Promise<DeviceInfo[]> => {
-    try {
-      const stored = await secureStorage.getItem(STORAGE_KEYS.DEVICES);
-      if (stored) return JSON.parse(stored);
-      return [];
-    } catch {
-      return [];
-    }
-  }, []);
-
-  const registerDevice = useCallback(
-    async (deviceName: string, location: string) => {
-      try {
-        const deviceId = await generateDeviceId();
-        const platform = Platform.OS;
-        const newDevice: DeviceInfo = {
-          id: deviceId,
-          name: deviceName,
-          location,
-          lastActive: new Date().toISOString(),
-          isCurrent: true,
-          platform,
-        };
-        const devices = await getDevices();
-        const updated = devices.map((d) => ({ ...d, isCurrent: false }));
-        updated.unshift(newDevice);
-        const trimmed = updated.slice(0, 5);
-        await secureStorage.setItem(
-          STORAGE_KEYS.DEVICES,
-          JSON.stringify(trimmed),
-        );
-        console.log("[Auth] Device registered:", deviceName);
-        return newDevice;
-      } catch (e) {
-        console.log("[Auth] Error registering device:", e);
-        return null;
-      }
-    },
-    [generateDeviceId, getDevices],
-  );
-
-  const completeDeviceSwitch = useCallback(async () => {
-    try {
-      await secureStorage.setItem(
-        STORAGE_KEYS.DEVICE_SWITCH_AT,
-        new Date().toISOString(),
-      );
-      console.log(
-        "[Auth] Device switch completed, 24hr withdrawal lock started",
-      );
-    } catch (e) {
-      console.log("[Auth] Error completing device switch:", e);
-    }
-  }, []);
-
-  const logoutDevice = useCallback(
-    async (deviceId: string) => {
-      try {
-        const devices = await getDevices();
-        const updated = devices.filter((d) => d.id !== deviceId);
-        await secureStorage.setItem(
-          STORAGE_KEYS.DEVICES,
-          JSON.stringify(updated),
-        );
-        console.log("[Auth] Device removed:", deviceId);
-      } catch (e) {
-        console.log("[Auth] Error removing device:", e);
-      }
-    },
-    [getDevices],
-  );
-
-  const logoutAllDevices = useCallback(async () => {
-    try {
-      const deviceId = await secureStorage.getItem(STORAGE_KEYS.DEVICE_ID);
-      const devices = await getDevices();
-      const currentOnly = devices.filter((d) => d.id === deviceId);
-      await secureStorage.setItem(
-        STORAGE_KEYS.DEVICES,
-        JSON.stringify(currentOnly),
-      );
-      console.log("[Auth] All other devices logged out");
-    } catch (e) {
-      console.log("[Auth] Error logging out all devices:", e);
-    }
-  }, [getDevices]);
-
   const acceptPayTerms = useCallback(() => {
     setHasAcceptedPayTermsState(true);
     void secureStorage.setItem(STORAGE_KEYS.HAS_ACCEPTED_PAY_TERMS, "true");
@@ -910,16 +640,13 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     void secureStorage.setItem(STORAGE_KEYS.HAS_ACCEPTED_CARD_TERMS, "true");
   }, []);
 
-  const profileKycStatus = normalizeVerificationStatus(
-    userProfile?.profile?.kycStatus,
-  );
   const profileIdentityVerified = Boolean(
     userProfile?.profile?.identityVerified,
   );
 
   const isVerified = Boolean(
-    isAuthenticated &&
-    (profileIdentityVerified || profileKycStatus === "verified") // TODO
+    // The server's guards check identityVerified only; kycStatus alone does not open anything
+    isAuthenticated && profileIdentityVerified
   );
 
   /** Signed-in real member — not guest and not the internal platform ledger user. */
@@ -936,6 +663,9 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       userProfile,
       isLoading,
       hasLoggedInBefore,
+      launchFailed,
+      retryLaunch,
+      sessionExpired,
       userLocation,
       vipTier,
       tradingVolume,
@@ -949,36 +679,23 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       verifyLogin,
       loginWithBiometric,
       recordActivity,
-      signup,
       forgotPassword,
       resetPassword,
       logoutLoading,
       logout,
-      deleteLoading,
-      deleteAccount,
-      setPin,
-      verifyPin,
       getToken,
       changePIN,
-      forgotPin,
       resetPin,
       changePassword,
       setUserLocation,
       setVipLevel,
       updateTradingVolume,
       setHasSeenLanguageSelect,
-      isWithdrawalBlocked,
       setVerification,
-      checkActiveSession,
-      getDevices,
-      registerDevice,
-      completeDeviceSwitch,
-      logoutDevice,
       hasAcceptedPayTerms,
       hasAcceptedCardTerms,
       acceptPayTerms,
       acceptCardTerms,
-      logoutAllDevices,
       refreshUserProfile,
     }),
     [
@@ -988,6 +705,9 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       userProfile,
       isLoading,
       hasLoggedInBefore,
+      launchFailed,
+      retryLaunch,
+      sessionExpired,
       userLocation,
       vipTier,
       tradingVolume,
@@ -997,39 +717,26 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       isUserActivateInThisDevice,
       clearLocalAppData,
       login,
-      deleteLoading,
-      deleteAccount,
       loginWithPin,
       verifyLogin,
       loginWithBiometric,
       recordActivity,
-      signup,
       forgotPassword,
       resetPassword,
       logout,
-      setPin,
-      verifyPin,
       getToken,
       changePIN,
-      forgotPin,
       resetPin,
       changePassword,
       setUserLocation,
       setVipLevel,
       updateTradingVolume,
       setHasSeenLanguageSelect,
-      isWithdrawalBlocked,
       setVerification,
-      checkActiveSession,
-      getDevices,
-      registerDevice,
-      completeDeviceSwitch,
-      logoutDevice,
       hasAcceptedPayTerms,
       hasAcceptedCardTerms,
       acceptPayTerms,
       acceptCardTerms,
-      logoutAllDevices,
       refreshUserProfile,
     ],
   );
