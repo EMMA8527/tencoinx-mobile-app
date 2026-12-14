@@ -3,18 +3,17 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as SystemUI from "expo-system-ui";
 import React, { useEffect, useState } from "react";
-import { TextStyle, View } from "react-native";
+import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import FlashMessage from "react-native-flash-message";
 import { LaunchAnimation } from "@/components/LaunchAnimation";
+import { loginRoute } from "@/utils/loginRoute";
+import { ToastHost } from "@/components/ui/Toast";
 import { ThemeProvider, useTheme } from "@/contexts/ThemeContext";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { RemoteConfigProvider } from "@/contexts/RemoteConfigContext";
 import { ApiProvider } from "@/contexts/ApiContext";
 import { NotificationProvider } from "@/contexts/NotificationContext";
-import { ReferralProvider } from "@/contexts/ReferralContext";
 import { MarketPrefsProvider } from "@/contexts/MarketPrefsContext";
-import { LoginPromptProvider } from "@/contexts/LoginPromptContext";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { PayApiProvider } from "@/contexts/app/PayApiContext";
 import { CryptoApiProvider } from "@/contexts/app/CryptoApiContext";
@@ -31,11 +30,19 @@ const queryClient = new QueryClient();
  *   - Returning user, no active session            -> login
  *   - Active session restored                      -> stays in (tabs)
  *
- * The tab navigator is the protected area; everything else (onboarding,
- * login, signup, legal pages, ...) is publicly reachable.
+ * Every screen needs a session except the ones named in PUBLIC_ROOTS, so a screen added later is protected by default,
+ * and a session that ends on any screen leads to login.
  */
+const PUBLIC_ROOTS: ReadonlySet<string> = new Set([
+  "auth",
+  "support",
+  "security-safety",
+  "device-switch",
+  "+not-found",
+]);
+
 function useAuthGate() {
-  const { isLoading, isAuthenticated, hasLoggedInBefore } = useAuth();
+  const { isLoading, isAuthenticated, hasLoggedInBefore, sessionExpired } = useAuth();
   const segments = useSegments();
   const router = useRouter();
   // Stays false while auth is loading or a redirect is pending, so the
@@ -47,14 +54,14 @@ function useAuthGate() {
     if (isLoading) return;
 
     const root = segments[0];
-    const inProtectedArea = root === "(tabs)";
+    const inProtectedArea = !PUBLIC_ROOTS.has(root ?? "(tabs)");
     const inAuthEntry = root === "auth";
 
     if (!isAuthenticated && inProtectedArea) {
       // Redirect pending — keep the screen covered until we land on
       // login/auth/onboarding so the protected screen never flashes.
       setIsRouted(false);
-      router.replace(hasLoggedInBefore ? "/auth/login" : "/auth/onboarding");
+      router.replace(loginRoute(hasLoggedInBefore, sessionExpired));
     } else if (isAuthenticated && inAuthEntry) {
       setIsRouted(false);
       router.replace("/(tabs)");
@@ -62,7 +69,7 @@ function useAuthGate() {
       // On the correct screen, no redirect pending — reveal the UI.
       setIsRouted(true);
     }
-  }, [isLoading, isAuthenticated, hasLoggedInBefore, segments, router]);
+  }, [isLoading, isAuthenticated, hasLoggedInBefore, sessionExpired, segments, router]);
 
   return isRouted;
 }
@@ -70,187 +77,144 @@ function useAuthGate() {
 function RootLayoutNav() {
   const isRouted = useAuthGate();
   const { colors } = useTheme();
-  const { recordActivity } = useAuth();
+  const { recordActivity, launchFailed, retryLaunch } = useAuth();
 
   return (
-    // < screenOptions={{ headerBackTitle: "Back", headerShown: true, headerStyle: { backgroundColor: colors.headerBg }, headerTintColor: colors.text, headerShadowVisible: false }}>
     <View
       style={{ flex: 1, backgroundColor: colors.background }}
       onTouchStart={recordActivity}
     >
       <Stack
         screenOptions={{
-          headerBackTitle: "Back",
-          headerShown: true,
-          headerStyle: { backgroundColor: colors.headerBg },
-          headerTintColor: colors.text,
+          // Every screen draws its own title bar (components/ui/ScreenBar)
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.background },
         }}
-
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
           name="auth/onboarding"
-          options={{ headerShown: false, title: "Get Started" }}
+          options={{ title: "Get Started" }}
         />
         <Stack.Screen
           name="auth/login"
-          options={{ headerShown: false, title: "Log In" }}
+          options={{ title: "Log In" }}
         />
         <Stack.Screen
           name="auth/signup"
-          options={{ headerShown: false, title: "Sign Up" }}
-        />
-        <Stack.Screen
-          name="language-select"
-          options={{ headerShown: true, title: "Select Language" }}
+          options={{ title: "Sign Up" }}
         />
         <Stack.Screen
           name="kyc-verification/verification"
-          options={{ headerShown: true, title: "Verification" }}
+          options={{ title: "Verification" }}
         />
         <Stack.Screen
           name="profile/index"
-          options={{ headerShown: true, title: "Profile" }}
+          options={{ title: "Profile" }}
         />
         <Stack.Screen
           name="profile/verify-phone"
-          options={{ headerShown: true, title: "Reset PIN" }}
+          options={{ title: "Verify phone number" }}
         />
         <Stack.Screen
           name="settings"
-          options={{ headerShown: true, title: "Settings" }}
+          options={{ title: "Settings" }}
         />
         <Stack.Screen
           name="notifications"
-          options={{ headerShown: true, title: "Notifications" }}
+          options={{ title: "Notifications" }}
         />
         <Stack.Screen
           name="notification-preferences"
-          options={{ headerShown: true, title: "Notification Settings" }}
+          options={{ title: "Notification Settings" }}
         />
         <Stack.Screen
           name="crypto/coin-detail"
-          options={{ headerShown: true, title: "Coin Detail" }}
+          options={{ title: "Coin Detail" }}
         />
         <Stack.Screen
           name="crypto/buy"
-          options={{ headerShown: true, title: "Buy" }}
+          options={{ title: "Buy" }}
         />
         <Stack.Screen
           name="crypto/sell"
-          options={{ headerShown: true, title: "Sell" }}
+          options={{ title: "Sell" }}
         />
         <Stack.Screen
           name="crypto/send"
-          options={{ headerShown: true, title: "Send Crypto" }}
+          options={{ title: "Send Crypto" }}
         />
         <Stack.Screen
           name="crypto/receive"
-          options={{ headerShown: true, title: "Receive" }}
+          options={{ title: "Receive" }}
         />
         <Stack.Screen
           name="crypto/convert"
-          options={{ headerShown: true, title: "Convert" }}
+          options={{ title: "Convert" }}
         />
         <Stack.Screen
           name="pay/deposit-fiat"
-          options={{ headerShown: true, title: "Deposit" }}
+          options={{ title: "Deposit" }}
         />
         <Stack.Screen
           name="pay/withdraw-fiat"
-          options={{ headerShown: true, title: "Withdraw" }}
+          options={{ title: "Withdraw" }}
         />
         <Stack.Screen
           name="pay/send-fiat"
-          options={{ headerShown: true, title: "Send Money" }}
+          options={{ title: "Send Money" }}
         />
         <Stack.Screen
           name="pay/fiat-receipt"
-          options={{ headerShown: true, title: "Receipt" }}
+          options={{ title: "Receipt" }}
         />
         <Stack.Screen
           name="transaction/transactions"
-          options={{ headerShown: true, title: "Transactions" }}
-        />
-        <Stack.Screen
-          name="transaction/transaction-detail"
-          options={{ headerShown: true, title: "Transaction Detail" }}
+          options={{ title: "Transactions" }}
         />
         <Stack.Screen
           name="transaction/crypto-transaction-detail"
-          options={{ headerShown: true, title: "Crypto Details" }}
+          options={{ title: "Crypto Details" }}
         />
-        <Stack.Screen
-          name="transaction/transaction-success"
-          options={{ headerShown: true, title: "Success" }}
-        />
-        <Stack.Screen
-          name="transaction/transaction-report"
-          options={{ headerShown: true, title: "Transaction Report" }}
-        />
-        <Stack.Screen
-          name="card-creation"
-          options={{ headerShown: true, title: "Card Terms" }}
-        />
+        <Stack.Screen name="cards/request" options={{ title: "Request a card" }} />
+        <Stack.Screen name="cards/delivery" options={{ title: "Delivery address" }} />
+        <Stack.Screen name="referral/friends" options={{ title: "My referrals" }} />
+        <Stack.Screen name="referral/rules" options={{ title: "Referral rules" }} />
+        <Stack.Screen name="referral/wallet" options={{ title: "Referral wallet" }} />
         <Stack.Screen
           name="pay/payment-methods"
-          options={{ headerShown: true, title: "Payment Methods" }}
-        />
-        <Stack.Screen
-          name="crypto/market-data"
-          options={{ headerShown: true, title: "Market Data" }}
+          options={{ title: "Payment Methods" }}
         />
         <Stack.Screen
           name="invite"
-          options={{ headerShown: true, title: "Invite Friends" }}
+          options={{ title: "Invite Friends" }}
         />
         <Stack.Screen
           name="support/contact-support"
-          options={{ headerShown: true, title: "Contact Support" }}
-        />
-        <Stack.Screen
-          name="report-export"
-          options={{ headerShown: true, title: "Export Report" }}
-        />
-        <Stack.Screen
-          name="company"
-          options={{ headerShown: true, title: "About" }}
-        />
-        <Stack.Screen
-          name="support/products-services"
-          options={{ headerShown: true, title: "Products & Services" }}
-        />
-        <Stack.Screen
-          name="education"
-          options={{ headerShown: true, title: "Education" }}
+          options={{ title: "Contact Support" }}
         />
         <Stack.Screen
           name="support/service-status"
-          options={{ headerShown: true, title: "Service Status" }}
+          options={{ title: "Service Status" }}
         />
         <Stack.Screen
           name="security-safety"
-          options={{ headerShown: true, title: "Security" }}
+          options={{ title: "Security" }}
         />
         <Stack.Screen
           name="device-switch"
-          options={{ headerShown: true, title: "Device Switch" }}
+          options={{ title: "Device Switch" }}
         />
         <Stack.Screen
           name="auth/forgot-password"
-          options={{ headerShown: false, title: "Forgot Password" }}
+          options={{ title: "Forgot Password" }}
         />
         <Stack.Screen
           name="auth/reset-password"
-          options={{ headerShown: false, title: "Reset Password" }}
+          options={{ title: "Reset Password" }}
         />
-        <Stack.Screen
-          name="emergency-freeze"
-          options={{ headerShown: true, title: "Emergency Freeze" }}
-        />
-        <Stack.Screen name="modal" options={{ presentation: "modal" }} />
       </Stack>
-      {!isRouted && <LaunchAnimation />}
+      {!isRouted && <LaunchAnimation onRetry={launchFailed ? retryLaunch : undefined} />}
     </View>
   );
 }
@@ -268,13 +232,11 @@ export default function RootLayout() {
       >
         <ThemeProvider>
           <AuthProvider>
-            <LoginPromptProvider>
               <RemoteConfigProvider>
                 <ApiProvider>
                   <PayApiProvider>
                     <CryptoApiProvider>
                       <NotificationProvider>
-                        <ReferralProvider>
                           <MarketPrefsProvider>
                             <SafeAreaProvider
                               style={{
@@ -283,29 +245,14 @@ export default function RootLayout() {
                               }}
                             >
                               <RootLayoutNav />
-                              <FlashMessage
-                                duration={5000}
-                                position="top"
-                                statusBarHeight={40}
-                                textStyle={{}}
-                                titleStyle={
-                                  {
-                                    fontSize: 16,
-                                    fontWeight: "400",
-                                    color: "#FFF",
-                                    lineHeight: 24,
-                                  } as TextStyle
-                                }
-                              />
+                              <ToastHost />
                             </SafeAreaProvider>
                           </MarketPrefsProvider>
-                        </ReferralProvider>
                       </NotificationProvider>
                     </CryptoApiProvider>
                   </PayApiProvider>
                 </ApiProvider>
               </RemoteConfigProvider>
-            </LoginPromptProvider>
           </AuthProvider>
         </ThemeProvider>
       </GestureHandlerRootView>

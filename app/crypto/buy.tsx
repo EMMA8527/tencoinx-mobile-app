@@ -1,601 +1,428 @@
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Alert,
-  ActivityIndicator,
-  Modal,
-} from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Info, ChevronDown, X, Zap, Blocks as BlocksIcon, Wallet } from 'lucide-react-native';
-//@ts-ignore
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, BackHandler, StyleSheet, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
+import { CircleAlert, Clock, Landmark, ShieldCheck } from 'lucide-react-native';
 import uuid from 'react-native-uuid';
-import { useTheme } from '@/contexts/ThemeContext';
+import { BuyForm, type BuyNotice } from '@/components/crypto/buy/BuyForm';
+import { BuyReview } from '@/components/crypto/buy/BuyReview';
+import { OrderView } from '@/components/crypto/buy/OrderView';
+import {
+  amountIssue,
+  formatCrypto,
+  formatFiat,
+  isFinalStatus,
+  limitText,
+  orderPhase,
+  type BuyAttempt,
+  type SavedOrder,
+} from '@/components/crypto/buy/order';
+import { isRefusal, useBuyFlow } from '@/components/crypto/buy/useBuyFlow';
+import { useBuyOrder, usePendingOrders } from '@/components/crypto/buy/useBuyOrders';
+import { useBuyQuote } from '@/components/crypto/buy/useBuyQuote';
+import { useNow } from '@/components/crypto/buy/useNow';
+import { finalizeAmount } from '@/components/ui/amountText';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { InfoLine } from '@/components/ui/InfoLine';
+import { PinSheet } from '@/components/ui/PinSheet';
+import { requestErrorText } from '@/components/ui/requestError';
+import { ResultState } from '@/components/ui/ResultState';
+import { Screen } from '@/components/ui/Screen';
+import { ScreenBar } from '@/components/ui/ScreenBar';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { Text } from '@/components/ui/Text';
+import { layout, radii, spacing } from '@/constants/layout';
 import { useAuth } from '@/contexts/AuthContext';
-import { Coin } from '@/constants/coins';
-import CoinSelector from '@/components/CoinSelector';
-import ReviewModal from '@/components/ReviewModal';
-import PinConfirmModal from '@/components/PinConfirmModal';
-import { useApi } from '@/contexts/ApiContext';
-import { useRemoteConfig } from '@/contexts/RemoteConfigContext';
-import { useFeatureAccess } from '@/hooks/useFeatureAccess';
-import { useTradeQuote } from '@/hooks/useTradeQuote';
-import FeatureRestrictionNotice from '@/components/FeatureRestrictionNotice';
 import { useCryptoApi } from '@/contexts/app/CryptoApiContext';
-import { usePayApi } from '@/contexts/app/PayApiContext';
-import { CryptoLogo } from '@/utils/crypto';
-import { TradeAsset, TradeAssetBlockchain } from '@/types/crypto';
-import TradeCoinCard from '@/components/crypto/TradeCoinCard';
-import TradeAmountCard from '@/components/crypto/TradeAmountCard';
-import TradeReceiveCard from '@/components/crypto/TradeReceiveCard';
-import TradeSummaryCard from '@/components/crypto/TradeSummaryCard';
-import TradeRateBar from '@/components/crypto/TradeRateBar';
+import { useRemoteConfig } from '@/contexts/RemoteConfigContext';
+import { useTheme } from '@/contexts/ThemeContext';
+import { useFeatureAccess } from '@/hooks/useFeatureAccess';
+import { useOffline } from '@/hooks/useOffline';
 
+const TRADES_ROUTE = '/transaction/transactions?category=trade';
+const DEFAULT_COIN = 'USDT';
+
+/**
+ * Buy crypto. The customer places an order, then pays it by bank transfer to the account the server returns; the fiat
+ * wallet is not involved (B159). The crypto always goes to the customer's own wallet, so no address is sent (B97).
+ */
 export default function BuyScreen() {
-  const { colors, currency } = useTheme();
-  const { isVerified } = useAuth();
-  const { usdtRate, getLivePrice } = useApi();
-  const { payBalance: currentFiatBalance } = usePayApi();
-  const {
-    buyCrypto,
-    buyCryptoPending,
-    buyTradeAssetsQuery,
-  } = useCryptoApi();
-  const [buyTradeAssets, setBuyTradeAssets] = useState<TradeAsset[]>([]);
-  const [buyTradeAssetsLoading, setBuyTradeAssetsLoading] = useState<boolean>(false);
-
-  useEffect(() => {
-    let active = true;
-    setBuyTradeAssetsLoading(true);
-    buyTradeAssetsQuery()
-      .then((data) => {
-        if (!active) return;
-        setBuyTradeAssets(data || []);
-      })
-      .catch((err) => {
-        console.error("Failed to fetch buy trade assets:", err);
-      })
-      .finally(() => {
-        if (active) setBuyTradeAssetsLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [buyTradeAssetsQuery]);
-  const { platformStatus } = useRemoteConfig();
-  const { ensureAccess } = useFeatureAccess();
   const router = useRouter();
-  const params = useLocalSearchParams<{ coinId?: string }>();
+  const { coinId, reference } = useLocalSearchParams<{ coinId?: string; reference?: string }>();
+  const { currency } = useTheme();
+  const { user, userProfile } = useAuth();
+  const { platformStatus } = useRemoteConfig();
+  const { getRestriction } = useFeatureAccess();
+  const { getBuyTradeAssets } = useCryptoApi();
+  const userId = user?.id ?? null;
 
-  const availableCoins: Coin[] = useMemo(
-    () =>
-      buyTradeAssets.map((asset, index) => ({
-        id: asset.symbol.toLowerCase(),
-        symbol: asset.symbol,
-        name: asset.name,
-        price: getLivePrice(asset.symbol) ?? 1,
-        change24h: 0,
-        volume24h: 0,
-        marketCap: 0,
-        rank: index + 1,
-        logo: asset.logoUrl || CryptoLogo(asset.symbol),
-      })),
-    [buyTradeAssets, getLivePrice],
-  );
+  const { view, memory, show, place, dropAttempt, applyStatus, markSent } = useBuyFlow(userId, reference);
+  const [pinAttempt, setPinAttempt] = useState<BuyAttempt | null>(null);
+  const [symbol, setSymbol] = useState<string | null>(null);
+  const [chainId, setChainId] = useState<string | null>(null);
+  const [amount, setAmount] = useState('');
 
-  const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
+  const profile = userProfile?.profile;
+  // The server's own rule for a buy: a verified identity and a verified phone
+  const verified = profile?.identityVerified === true && profile.phoneVerified === true;
+  const paused = getRestriction('tradingEnabled')?.message ?? null;
+  const onForm = view?.kind === 'form';
 
-  useEffect(() => {
-    if (availableCoins.length === 0) {
-      setSelectedSymbol(null);
-      return;
-    }
-    setSelectedSymbol((current) => {
-      if (current && availableCoins.some((c) => c.symbol === current)) return current;
-      const fromParams = params.coinId
-        ? availableCoins.find(
-          (c) =>
-            c.symbol.toLowerCase() === params.coinId?.toLowerCase() ||
-            c.id === params.coinId?.toLowerCase(),
-        )
-        : undefined;
-      return (fromParams || availableCoins.find((c) => c.symbol === 'USDT') || availableCoins[0]).symbol;
-    });
-  }, [availableCoins, params.coinId]);
+  const assets = useQuery({
+    queryKey: ['api', 'trade-assets', 'buy', userId],
+    queryFn: getBuyTradeAssets,
+    enabled: verified && onForm,
+  });
+  const pending = usePendingOrders(onForm ? userId : null);
 
-  const selectedCoin = useMemo(
-    () => availableCoins.find((c) => c.symbol === selectedSymbol) ?? null,
-    [availableCoins, selectedSymbol],
-  );
+  const asset = useMemo(() => {
+    const list = assets.data ?? [];
+    const bySymbol = (wanted: string | null | undefined) =>
+      wanted ? list.find((item) => item.symbol.toLowerCase() === wanted.toLowerCase()) : undefined;
+    return bySymbol(symbol) ?? bySymbol(coinId) ?? bySymbol(DEFAULT_COIN) ?? list[0] ?? null;
+  }, [assets.data, symbol, coinId]);
+  const chain = asset?.blockchains.find((item) => item.blockchain === chainId) ?? asset?.blockchains[0] ?? null;
 
-  const availableChains: TradeAssetBlockchain[] = useMemo(
-    () => buyTradeAssets.find((a) => a.symbol === selectedSymbol)?.blockchains ?? [],
-    [buyTradeAssets, selectedSymbol],
-  );
-
-  const [selectedChain, setSelectedChain] = useState<TradeAssetBlockchain | null>(null);
-  const [showNetworkSelector, setShowNetworkSelector] = useState(false);
-  const [fiatAmount, setFiatAmount] = useState('');
-  const [showCoinSelector, setShowCoinSelector] = useState(false);
-  const [showReview, setShowReview] = useState(false);
-  const [showPinConfirm, setShowPinConfirm] = useState(false);
-  const [idempotencyKey, setIdempotencyKey] = useState<string>(() => String(uuid.v4()));
-
-  useEffect(() => {
-    setSelectedChain(availableChains[0] ?? null);
-  }, [availableChains]);
-
-  const coinSymbol = selectedCoin?.symbol ?? '';
-  const networkLabel = selectedChain?.displayName ?? 'Select Network';
-
-  const MIN_BUY = platformStatus.cryptoBuyMin;
-  const MAX_BUY = platformStatus.cryptoBuyMax;
-
-  const numFiatAmount = parseFloat(fiatAmount) || 0;
-  const { quote: quoteData, isQuoting } = useTradeQuote(
-    numFiatAmount > 0 && selectedCoin && selectedChain
-      ? {
-        action: 'buy',
-        token: selectedCoin.symbol,
-        amount: numFiatAmount,
-        network: selectedChain.blockchain,
-        amountType: 'fiat',
-        currency: currency.code,
-      }
+  const min = limitText(platformStatus.cryptoBuyMin);
+  const max = limitText(platformStatus.cryptoBuyMax);
+  const issue = amountIssue(amount, min, max);
+  const fiat = (value: string) => formatFiat(value, currency.symbol);
+  const typed = finalizeAmount(amount);
+  // Not priced when it could not be bought: every price opens an order with the payment partner
+  const { state: quote, refresh } = useBuyQuote(
+    issue === null && asset && chain && verified && paused === null && (onForm || view?.kind === 'review')
+      ? { token: asset.symbol, network: chain.blockchain, amount: typed, currency: currency.code }
       : null,
   );
+  const now = useNow(quote.kind === 'ready');
+  const quoteSecondsLeft = quote.kind === 'ready' ? Math.max(0, Math.ceil((quote.expiresAt - now) / 1000)) : null;
 
-  const liveRate = quoteData?.exchangeRate ?? usdtRate.buy;
-  const livePrice = selectedCoin ? getLivePrice(selectedCoin.symbol) : null;
-  const coinUsdPrice = quoteData?.tokenUsdPrice ?? livePrice ?? selectedCoin?.price ?? 1;
-  const coinPriceInLocal = quoteData?.tokenPriceInLocal ?? (coinUsdPrice * liveRate);
-  const totalCost = quoteData?.total ?? numFiatAmount;
-  const cryptoReceived = quoteData?.cryptoAmount ?? (numFiatAmount > 0 && coinPriceInLocal > 0 ? numFiatAmount / coinPriceInLocal : 0);
-  const insufficientBalance = numFiatAmount > 0 && totalCost > currentFiatBalance;
+  const lastError = assets.error ?? (quote.kind === 'failed' ? quote.cause : null);
+  const offline = useOffline(lastError);
 
+  const leave = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)');
+  }, [router]);
+  const openTrades = useCallback(() => router.push(TRADES_ROUTE), [router]);
+  const showForm = useCallback(() => {
+    setAmount('');
+    show({ kind: 'form' });
+  }, [show]);
+
+  // Android's back button leaves the review for the form, as the arrow does
+  const reviewing = view?.kind === 'review';
   useEffect(() => {
-    if (!isVerified) {
-      Alert.alert(
-        'Verification Required',
-        'Complete identity verification before buying crypto.',
-        [
-          { text: 'Cancel', style: 'cancel', onPress: () => router.back() },
-          { text: 'Verify Now', onPress: () => router.replace('/kyc-verification/verification' as any) },
-        ],
-      );
-    }
-  }, [isVerified, router]);
+    if (!reviewing) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      show({ kind: 'form' });
+      return true;
+    });
+    return () => subscription.remove();
+  }, [reviewing, show]);
 
-  const formatLocal = useCallback(
-    (val: number) =>
-      `${currency.symbol}${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-    [currency],
-  );
+  const review = () => {
+    if (quote.kind !== 'ready' || !chain || quoteSecondsLeft === 0) return;
+    const { token, network, cryptoAmount } = quote.quote;
+    show({
+      kind: 'review',
+      attempt: {
+        // One key per review: pressing twice, or a wrong PIN, can never place a second order
+        idempotencyKey: String(uuid.v4()),
+        token,
+        network,
+        networkName: chain.displayName,
+        amount: typed,
+        currency: quote.quote.currency,
+        quotedCrypto: cryptoAmount,
+        startedAt: Date.now(),
+      },
+    });
+  };
 
-  const formatCoinUsd = (val: number) =>
-    `$${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: val < 1 ? 6 : 2 })}`;
-
-  const handleBuy = useCallback(() => {
-    if (!ensureAccess('tradingEnabled')) return;
-    if (!selectedCoin) {
-      Alert.alert('Select Token', 'Please select a token to buy.');
-      return;
-    }
-    if (numFiatAmount <= 0) {
-      Alert.alert('Invalid Amount', 'Please enter a valid amount.');
-      return;
-    }
-    if (numFiatAmount < MIN_BUY) {
-      Alert.alert('Amount Too Low', `Minimum buy amount is ${formatLocal(MIN_BUY)}.`);
-      return;
-    }
-    if (numFiatAmount > MAX_BUY) {
-      Alert.alert('Amount Too High', `Maximum buy amount is ${formatLocal(MAX_BUY)}.`);
-      return;
-    }
-    if (totalCost > currentFiatBalance) {
-      Alert.alert(
-        'Insufficient Balance',
-        `You need ${formatLocal(totalCost)}, but your wallet has ${formatLocal(currentFiatBalance)}.`,
-      );
-      return;
-    }
-    if (!selectedChain) {
-      Alert.alert('Select Network', 'Please select a network for this purchase.');
-      return;
-    }
-    setShowReview(true);
-  }, [
-    ensureAccess,
-    selectedCoin,
-    numFiatAmount,
-    MIN_BUY,
-    MAX_BUY,
-    totalCost,
-    currentFiatBalance,
-    selectedChain,
-    formatLocal,
-  ]);
-
-  const handleConfirmReview = useCallback(() => {
-    setShowReview(false);
-    setShowPinConfirm(true);
-  }, []);
-
-  const handleConfirmPin = useCallback(async (pin: string) => {
-    if (!selectedCoin || !selectedChain) return;
+  const submit = async (attempt: BuyAttempt, pin: string) => {
     try {
-      await buyCrypto({
-        idempotencyKey,
-        amount: numFiatAmount,
-        token: selectedCoin.symbol,
-        network: selectedChain.blockchain,
-        pin,
-      });
-      setShowPinConfirm(false);
-      setIdempotencyKey(String(uuid.v4()));
-      Alert.alert(
-        'Purchase Initiated',
-        `Your purchase of ${cryptoReceived.toFixed(6)} ${selectedCoin.symbol} has been placed successfully.`,
-        [{ text: 'OK', onPress: () => router.replace('/transaction/transactions?category=trade' as any) }],
-      );
-    } catch (err: any) {
-      setShowPinConfirm(false);
-      Alert.alert('Purchase Failed', err?.message || 'Could not complete the purchase. Please try again.');
+      await place(attempt, pin);
+      setPinAttempt(null);
+    } catch (error) {
+      // After an unclear first try, a refusal (a wrong PIN) says nothing about the first one: keep following it up
+      if (isRefusal(error) && view?.kind !== 'unknown') dropAttempt();
+      throw error;
     }
-  }, [buyCrypto, idempotencyKey, numFiatAmount, selectedCoin, selectedChain, cryptoReceived, router]);
+  };
 
-  const canBuy =
-    numFiatAmount > 0 && !insufficientBalance && !!selectedCoin && !!selectedChain && !buyCryptoPending && !isQuoting;
+  const notices = useMemo<BuyNotice[]>(() => {
+    const saved = memory?.orders ?? [];
+    const known = new Set(saved.map((item) => item.order.reference));
+    const elsewhere = (pending.data ?? []).filter((order) => !known.has(order.reference));
+    const attempt = memory?.attempt;
+    const symbolFor = (code: string) => (code === currency.code ? currency.symbol : `${code} `);
+    return [
+      ...saved.map((item) => ({
+        key: item.order.reference,
+        icon: Landmark,
+        title: orderPhase(item, Date.now()) === 'pay' ? 'You have an order to pay' : 'You have an open order',
+        body: `${formatCrypto(item.order.cryptoAmount, item.order.cryptoCurrency)} for ${formatFiat(item.order.fiatAmount, symbolFor(item.order.fiatCurrency))}. Open it to see its details.`,
+        onPress: () => show({ kind: 'order', saved: item }),
+      })),
+      ...(attempt
+        ? [
+            {
+              key: 'attempt',
+              icon: Clock,
+              title: 'We never confirmed your last order',
+              body: `${formatCrypto(attempt.quotedCrypto, attempt.token)} for ${formatFiat(attempt.amount, symbolFor(attempt.currency))}. Open it to check.`,
+              onPress: () => show({ kind: 'unknown', attempt }),
+            },
+          ]
+        : []),
+      ...elsewhere.slice(0, 1).map((order) => ({
+        key: 'elsewhere',
+        icon: Landmark,
+        title: elsewhere.length === 1 ? 'You have another unpaid order' : `You have ${elsewhere.length} other unpaid orders`,
+        body: 'Open it to see how to pay. If you leave it unpaid, it expires.',
+        onPress: elsewhere.length === 1 ? () => show({ kind: 'opening', reference: order.reference }) : openTrades,
+      })),
+    ];
+  }, [memory, pending.data, currency.code, currency.symbol, show, openTrades]);
+
+  const renderView = (): React.ReactElement => {
+    if (view === null || (view.kind === 'form' && profile === undefined)) return <LoadingScreen onBack={leave} />;
+
+    switch (view.kind) {
+      case 'opening':
+        return (
+          <OpeningOrder
+            key={view.reference}
+            reference={view.reference}
+            onOpen={(saved) => show({ kind: 'order', saved })}
+            onBack={leave}
+          />
+        );
+      case 'order':
+        return (
+          <TrackedOrder
+            // A new order starts its own checks
+            key={view.saved.order.reference}
+            saved={view.saved}
+            currencySymbol={view.saved.order.fiatCurrency === currency.code ? currency.symbol : `${view.saved.order.fiatCurrency} `}
+            onStatus={applyStatus}
+            onMarkSent={() => markSent(view.saved)}
+            onBack={leave}
+            onBuyAgain={showForm}
+            onSupport={() => router.push('/support/contact-support')}
+          />
+        );
+      case 'unknown':
+        return (
+          <ResultState
+            testID="buy-unknown"
+            status="pending"
+            title="We're not sure your order was placed"
+            body="We got no clear answer. Nothing has been charged: you only pay when you send the transfer. Check with your PIN: if the order wasn't placed, it is placed then, and never twice."
+            primary={{ label: 'Check my order', onPress: () => setPinAttempt(view.attempt) }}
+            secondary={{ label: 'Start a new order', onPress: showForm }}
+          >
+            <Text color="textSecondary" align="center">
+              {`${formatFiat(view.attempt.amount, currency.symbol)} for about ${formatCrypto(view.attempt.quotedCrypto, view.attempt.token)} on ${view.attempt.networkName}`}
+            </Text>
+          </ResultState>
+        );
+      case 'review':
+        return (
+          <BuyReview
+            attempt={view.attempt}
+            coinName={asset?.name ?? view.attempt.token}
+            currencySymbol={currency.symbol}
+            secondsLeft={quoteSecondsLeft ?? 0}
+            onBack={() => show({ kind: 'form' })}
+            onRequote={() => {
+              refresh();
+              show({ kind: 'form' });
+            }}
+            onConfirm={() => setPinAttempt(view.attempt)}
+          />
+        );
+      case 'form':
+        if (!verified) {
+          return (
+            <Screen testID="buy-unverified" header={<ScreenBar title="Buy crypto" onBack={leave} />} contentStyle={styles.centre}>
+              <EmptyState
+                icon={ShieldCheck}
+                title="Verify your identity to buy crypto"
+                body="You pay by transfer from a bank account in your verified name, so we need to know your name first."
+                actionLabel="Verify identity"
+                onAction={() => router.push('/kyc-verification/verification')}
+              />
+            </Screen>
+          );
+        }
+        return (
+          <BuyForm
+            onBack={leave}
+            currencySymbol={currency.symbol}
+            notices={notices}
+            paused={paused}
+            offline={offline}
+            error={lastError}
+            assets={assets.data}
+            assetsError={assets.error ? requestErrorText(assets.error, "We couldn't load the coins. Check your connection and try again.") : null}
+            onRetryAssets={() => void assets.refetch()}
+            asset={asset}
+            chain={chain}
+            onPickAsset={(item) => {
+              setSymbol(item.symbol);
+              setChainId(null);
+            }}
+            onPickChain={(item) => setChainId(item.blockchain)}
+            amount={amount}
+            onChangeAmount={setAmount}
+            limits={
+              min && max ? `From ${fiat(min)} to ${fiat(max)}` : min ? `At least ${fiat(min)}` : max ? `Up to ${fiat(max)}` : undefined
+            }
+            amountError={
+              issue === 'below' && min
+                ? `The least you can buy is ${fiat(min)}.`
+                : issue === 'above' && max
+                  ? `The most you can buy at once is ${fiat(max)}.`
+                  : undefined
+            }
+            quote={quote}
+            quoteSecondsLeft={quoteSecondsLeft}
+            onRefreshQuote={refresh}
+            onContinue={review}
+          />
+        );
+    }
+  };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <Stack.Screen
-        options={{
-          headerStyle: { backgroundColor: colors.headerBg },
-          headerTintColor: colors.text,
-          title: 'Buy Crypto',
+    <>
+      {renderView()}
+      {/* Beside the views, not inside one: it slides away over whatever comes next */}
+      <BuyPinSheet
+        attempt={pinAttempt}
+        currencySymbol={currency.symbol}
+        onClose={() => setPinAttempt(null)}
+        onSubmit={submit}
+        onUnknown={(attempt) => {
+          setPinAttempt(null);
+          show({ kind: 'unknown', attempt });
         }}
       />
+    </>
+  );
+}
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-      >
-        <FeatureRestrictionNotice feature="tradingEnabled" />
+interface OpeningOrderProps {
+  reference: string;
+  onOpen: (saved: SavedOrder) => void;
+  onBack: () => void;
+}
 
-        <TradeRateBar
-          rate={liveRate}
-          baseLabel="USD"
-          currencyCode={currency.code}
-          currencySymbol={currency.symbol}
-        />
+/** Reads an order placed on another phone, or before this phone's data was cleared, then hands it over. */
+function OpeningOrder({ reference, onOpen, onBack }: OpeningOrderProps) {
+  const { data, error, refetch } = useBuyOrder(reference);
+  useEffect(() => {
+    if (!data) return;
+    // Nothing was agreed on this phone, so the order's own amount is the one to compare with
+    onOpen({ order: data, quotedCrypto: data.cryptoAmount, networkName: data.network, markedSent: false });
+    // Once per answer: `onOpen` replaces this view
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
 
-        <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Payment Source</Text>
-        <View
-          style={[
-            styles.fiatBalanceCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        >
-          <View style={styles.fiatBalanceLeft}>
-            <View
-              style={[
-                styles.walletIconCircle,
-                { backgroundColor: colors.primary + '18' },
-              ]}
-            >
-              <Wallet size={18} color={colors.primary} />
-            </View>
-            <View style={styles.fiatBalanceInfo}>
-              <Text style={[styles.fiatBalanceLabel, { color: colors.textSecondary }]}>
-                TCX WALLET ({currency.code})
-              </Text>
-              <Text style={[styles.fiatBalanceAmount, { color: colors.text }]}>
-                {formatLocal(currentFiatBalance)}
-              </Text>
-            </View>
-          </View>
-          <TouchableOpacity
-            style={[styles.depositBtn, { backgroundColor: colors.primary + '15' }]}
-            onPress={() => {
-              if (!ensureAccess("fiatDepositsEnabled")) return;
-              router.push({
-                pathname: "/pay/deposit-fiat",
-                params: { ...currency },
-              })
-            }}
-            activeOpacity={0.7}
-          >
-            <Text style={[styles.depositBtnText, { color: colors.primary }]}>Deposit</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.section}>
-          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Select Cryptocurrency</Text>
-          {selectedCoin ? (
-            <TradeCoinCard
-              coin={selectedCoin}
-              priceText={formatCoinUsd(coinUsdPrice)}
-              onPress={() => setShowCoinSelector(true)}
-            />
-          ) : (
-            <View style={[styles.emptyAssets, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              {buyTradeAssetsLoading ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : (
-                <Text style={[styles.emptyAssetsText, { color: colors.textSecondary }]}>
-                  No crypto is available to buy right now.
-                </Text>
-              )}
-            </View>
-          )}
-          <TouchableOpacity
-            style={[styles.selector, styles.networkSelector, { backgroundColor: colors.surface, borderColor: colors.border }]}
-            onPress={() => setShowNetworkSelector(true)}
-            disabled={availableChains.length === 0}
-          >
-            <View style={styles.selectorLeft}>
-              <BlocksIcon size={18} color={colors.primary} />
-              <View>
-                <Text style={[styles.selectorTitle, { color: colors.text }]}>
-                  {networkLabel}
-                </Text>
-                <Text style={[styles.selectorSub, { color: colors.textMuted }]}>
-                  {selectedChain ? 'Network' : 'Tap to select a network'}
-                </Text>
-              </View>
-            </View>
-            <ChevronDown size={20} color={colors.textMuted} />
-          </TouchableOpacity>
-        </View>
-
-        <TradeAmountCard
-          label={`You Pay (${currency.code})`}
-          amount={fiatAmount}
-          onChangeAmount={setFiatAmount}
-          currencyCode={currency.code}
-          currencyFlag={currency.symbol}
-          minAmount={MIN_BUY}
-          maxAmount={MAX_BUY}
-          formatLimit={formatLocal}
-          balanceText={`Bal: ${formatLocal(currentFiatBalance)}`}
-          onMaxPress={() => {
-            if (currentFiatBalance > 0) {
-              setFiatAmount(Math.floor(Math.min(currentFiatBalance, MAX_BUY)).toString());
-            }
-          }}
-          errorText={
-            insufficientBalance
-              ? `Insufficient balance. Total is ${formatLocal(totalCost)}.`
-              : undefined
-          }
-        />
-
-        <TradeReceiveCard
-          label="You Receive"
-          receiveAmountText={`${cryptoReceived.toFixed(6)} ${coinSymbol}`}
-          subText={isQuoting ? 'Fetching latest rate…' : `≈ $${(cryptoReceived * coinUsdPrice).toFixed(2)} USD`}
-        />
-
-        {/* Summary Breakdown (No wallet address shown) */}
-        <TradeSummaryCard
-          rows={[
-            { label: 'Token Price', value: `${formatLocal(coinPriceInLocal)}` },
-            { label: 'Network', value: networkLabel },
-            { label: 'Buy Price', value: `${formatLocal(liveRate)} / USD` },
-            { label: 'Total Payment', value: formatLocal(totalCost), highlight: true },
-          ]}
-        />
-
-        {/* Notice */}
-        <View style={[styles.infoBanner, { backgroundColor: colors.surfaceLight, borderColor: colors.border }]}>
-          <Info size={16} color={colors.info} />
-          <Text style={[styles.infoBannerText, { color: colors.textSecondary }]}>
-            Payment will be processed and {coinSymbol || 'your crypto'} will be credited to your TenCoinx portfolio upon confirmation.
-          </Text>
-        </View>
-
-        {/* Buy Action Button */}
-        <TouchableOpacity
-          style={[
-            styles.submitBtn,
-            {
-              backgroundColor: colors.primary,
-              opacity: canBuy ? 1 : 0.45,
-            },
-          ]}
-          onPress={handleBuy}
-          disabled={!canBuy}
-        >
-          {buyCryptoPending ? (
-            <ActivityIndicator size="small" color="#FFF" />
-          ) : isQuoting ? (
-            <Text style={styles.submitBtnText}>Getting quote…</Text>
-          ) : (
-            <Text style={styles.submitBtnText}>
-              Buy {coinSymbol || 'Crypto'} • {formatLocal(totalCost)}
-            </Text>
-          )}
-        </TouchableOpacity>
-      </ScrollView>
-
-      {/* Token Selector Modal */}
-      <CoinSelector
-        visible={showCoinSelector}
-        onClose={() => setShowCoinSelector(false)}
-        onSelect={(coin) => {
-          setSelectedSymbol(coin.symbol);
-          setShowCoinSelector(false);
-        }}
-        coins={availableCoins}
-        title="Select Crypto to Buy"
+  if (!error) return <LoadingScreen onBack={onBack} />;
+  return (
+    <Screen testID="buy-order-error" header={<ScreenBar title="Buy crypto" onBack={onBack} />} contentStyle={styles.centre}>
+      <EmptyState
+        icon={CircleAlert}
+        title="We couldn't open this order"
+        body={requestErrorText(error, 'Check your connection and try again.')}
+        actionLabel="Try again"
+        onAction={() => void refetch()}
       />
+    </Screen>
+  );
+}
 
-      {/* Dynamic Network Selector Modal */}
-      <Modal visible={showNetworkSelector} transparent animationType="slide">
-        <TouchableOpacity
-          style={{ flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' }}
-          activeOpacity={1}
-          onPress={() => setShowNetworkSelector(false)}
-        >
-          <View style={{ backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 40 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <Text style={{ fontSize: 18, fontWeight: '700', color: colors.text }}>Select Network</Text>
-              <TouchableOpacity onPress={() => setShowNetworkSelector(false)}>
-                <X size={24} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={{ maxHeight: 300 }}>
-              {availableChains.map((chain) => (
-                <TouchableOpacity
-                  key={chain.blockchain}
-                  style={{
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    paddingVertical: 16,
-                    borderBottomWidth: 1,
-                    borderBottomColor: colors.border,
-                  }}
-                  onPress={() => {
-                    setSelectedChain(chain);
-                    setShowNetworkSelector(false);
-                  }}
-                >
-                  <Text style={{ fontSize: 16, color: colors.text, fontWeight: '600' }}>
-                    {chain.displayName}
-                  </Text>
-                  {selectedChain?.blockchain === chain.blockchain && <Zap size={20} color={colors.primary} />}
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-        </TouchableOpacity>
-      </Modal>
+interface TrackedOrderProps extends Omit<React.ComponentProps<typeof OrderView>, 'checkError' | 'checking' | 'onCheck'> {
+  onStatus: (saved: SavedOrder, status: SavedOrder['order']['status']) => void;
+}
 
-      {/* Review Modal (No wallet address shown) */}
-      <ReviewModal
-        visible={showReview}
-        onClose={() => setShowReview(false)}
-        onConfirm={handleConfirmReview}
-        title="Confirm Crypto Purchase"
-        items={[
-          { label: 'Asset', value: `${selectedCoin?.name ?? ''} (${coinSymbol})` },
-          { label: 'Network', value: networkLabel },
-          { label: 'Total Cost', value: formatLocal(totalCost) },
-          { label: 'You Receive', value: `${cryptoReceived.toFixed(6)} ${coinSymbol}` },
-        ]}
-      />
+/** Keeps the order on screen in step with the server. */
+function TrackedOrder({ onStatus, ...props }: TrackedOrderProps) {
+  const { saved } = props;
+  const { data, error, isFetching, refetch } = useBuyOrder(saved.order.reference, !isFinalStatus(saved.order.status));
+  useEffect(() => {
+    if (data) onStatus(saved, data.status);
+  }, [data, onStatus, saved]);
 
-      {/* Transaction PIN Modal */}
-      <PinConfirmModal
-        visible={showPinConfirm}
-        onClose={() => setShowPinConfirm(false)}
-        onConfirm={handleConfirmPin}
-        title="Confirm Transaction PIN"
-        subtitle="Enter your 4-digit PIN to authorize this buy order"
-      />
-    </View>
+  // Back from the bank app: look at once instead of waiting for the next check
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refetch();
+    });
+    return () => subscription.remove();
+  }, [refetch]);
+
+  const [asked, setAsked] = useState(false);
+  return (
+    <OrderView
+      {...props}
+      checkError={error}
+      // The button spins only for a check the customer asked for, not for each automatic one
+      checking={asked && isFetching}
+      onCheck={() => {
+        setAsked(true);
+        void refetch().finally(() => setAsked(false));
+      }}
+    />
+  );
+}
+
+interface BuyPinSheetProps {
+  attempt: BuyAttempt | null;
+  currencySymbol: string;
+  onClose: () => void;
+  onSubmit: (attempt: BuyAttempt, pin: string) => Promise<void>;
+  onUnknown: (attempt: BuyAttempt) => void;
+}
+
+function BuyPinSheet({ attempt, currencySymbol, onClose, onSubmit, onUnknown }: BuyPinSheetProps) {
+  // Keeps the words on the sheet while it slides away
+  const last = useRef<BuyAttempt | null>(null);
+  if (attempt) last.current = attempt;
+  const shown = last.current;
+  if (!shown) return null;
+  return (
+    <PinSheet
+      testID="buy-pin"
+      visible={attempt !== null}
+      onClose={onClose}
+      title="Place your order"
+      amount={formatFiat(shown.amount, currencySymbol)}
+      recipient={`For ${formatCrypto(shown.quotedCrypto, shown.token)} on ${shown.networkName}`}
+      onSubmit={(pin) => onSubmit(shown, pin)}
+      onUnknownOutcome={() => onUnknown(shown)}
+    >
+      <InfoLine text="Nothing is charged now. You pay by bank transfer next." />
+    </PinSheet>
+  );
+}
+
+function LoadingScreen({ onBack }: { onBack: () => void }) {
+  return (
+    <Screen header={<ScreenBar title="Buy crypto" onBack={onBack} />}>
+      <View accessible accessibilityLabel="Loading" accessibilityState={{ busy: true }} style={styles.loading}>
+        <Skeleton height={120} radius={radii.hero} />
+        <Skeleton height={layout.inputHeight} radius={radii.input} />
+        <Skeleton height={layout.inputHeight} radius={radii.input} />
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  scroll: { padding: 20, paddingBottom: 48 },
-  section: { marginBottom: 16 },
-  sectionLabel: { fontSize: 13, fontWeight: '600', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
-  selector: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 16,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  selectorLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  networkSelector: { marginTop: 10 },
-  selectorTitle: { fontSize: 15, fontWeight: '700' },
-  selectorSub: { fontSize: 12, marginTop: 2 },
-  emptyAssets: {
-    padding: 18,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  emptyAssetsText: { fontSize: 13, fontWeight: '600' },
-  infoBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 20,
-  },
-  infoBannerText: { flex: 1, fontSize: 12, lineHeight: 18 },
-  submitBtn: {
-    paddingVertical: 16,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 4,
-  },
-  submitBtnText: {
-    color: '#FFF',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  fiatBalanceCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    marginBottom: 18,
-  },
-  fiatBalanceLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  walletIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  fiatBalanceInfo: {
-    justifyContent: 'center',
-  },
-  fiatBalanceLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 2,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  fiatBalanceAmount: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  depositBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  depositBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
+  centre: { flexGrow: 1, justifyContent: 'center' },
+  loading: { gap: spacing.lg, paddingTop: spacing.lg },
 });

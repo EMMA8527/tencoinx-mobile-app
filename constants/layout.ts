@@ -13,6 +13,7 @@ export const spacing = {
 } as const;
 
 export const radii = {
+  sheet: 24,
   hero: 16,
   card: 12,
   tile: 12,

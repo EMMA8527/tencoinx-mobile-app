@@ -45,32 +45,3 @@ export type PayTransactionsPayload =
         docs?: PayTransactionResponseItem[];
         results?: PayTransactionResponseItem[];
     };
-
-
-export interface RecipientCurrency {
-    code: string;
-    name: string;
-    symbol: string;
-    flag: string;
-    rate?: number;
-    sendTo?: string;
-}
-
-export interface PayoutRecipientInfo {
-    firstName: string;
-    lastName: string;
-    otherName?: string | null;
-    username: string;
-    uid: string;
-    id: string;
-    countryCode: string;
-    country: string;
-    flag: string;
-    currency: RecipientCurrency;
-    verified: boolean;
-    profileInitial: string;
-    email?: string;
-    phone?: string;
-    accountType?: string;
-}
-

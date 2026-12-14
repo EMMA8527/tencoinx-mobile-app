@@ -1,126 +1,81 @@
-import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Stack, useRouter } from "expo-router";
-import { Clock, CreditCard, Globe, ShieldCheck, Zap } from "lucide-react-native";
-import { useTheme } from "@/contexts/ThemeContext";
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Globe, LifeBuoy, Snowflake, Store } from 'lucide-react-native';
+import { useAuth } from '@/contexts/AuthContext';
+import { layout, spacing } from '@/constants/layout';
+import { readHolderName } from '@/components/cards/cardRules';
+import { ListGroup } from '@/components/ui/ListGroup';
+import { ListRow } from '@/components/ui/ListRow';
+import { NoticeCard } from '@/components/ui/NoticeCard';
+import { PaymentCard } from '@/components/ui/PaymentCard';
+import { Screen } from '@/components/ui/Screen';
+import { ScreenBar } from '@/components/ui/ScreenBar';
+import { StatusChip } from '@/components/ui/StatusChip';
+import { Text } from '@/components/ui/Text';
 
-const HIGHLIGHTS = [
-  { icon: Globe, text: "Pay online in USD anywhere VISA and Mastercard are accepted" },
-  { icon: Zap, text: "Fund instantly from your TenCoinx wallet" },
-  { icon: ShieldCheck, text: "Freeze, unfreeze and set spending limits in one tap" },
-];
+/** Space under the content for the raised Pay button, which overhangs the tab bar. */
+const BOTTOM_INSET = layout.payButtonRaise + 24;
+/** The card art keeps a card's size on a tablet or a desktop browser. */
+const ART_MAX_WIDTH = 400;
+/** No digits that could pass for a real card: the face shows its masked placeholders only. */
+const MASKED_EXPIRY = '••/••';
 
-interface CardsComingSoonProps {
-  /** Shown on stacked screens (e.g. card creation) so the user can leave. */
-  showBack?: boolean;
-}
-
-export default React.memo(function CardsComingSoon({ showBack }: CardsComingSoonProps) {
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
+/**
+ * The Card tab while there is no card issuing partner (`CARDS_COMING_SOON`). It says what is true: cards are not
+ * available, what we are building, and where to ask. No prices, dates, networks or waiting list: none is decided.
+ */
+export default function CardsComingSoon() {
   const router = useRouter();
+  const { userProfile } = useAuth();
+  const holderName = readHolderName(userProfile) || 'Your name';
 
   return (
-    <View
-      style={[
-        styles.container,
-        { backgroundColor: colors.background, paddingTop: showBack ? 0 : insets.top },
-      ]}
-    >
-      {showBack ? (
-        <Stack.Screen options={{ title: "Virtual Cards" }} />
-      ) : (
-        <View style={styles.header}>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>Virtual Cards</Text>
-        </View>
-      )}
-
-      <View style={styles.content}>
-        <View style={[styles.iconWrap, { backgroundColor: colors.primary + "15" }]}>
-          <CreditCard size={48} color={colors.primary} />
+    <Screen testID="cards-coming-soon" bottomInset={BOTTOM_INSET} header={<ScreenBar title="Cards" subtitle="Not available yet" />}>
+      <View style={styles.stack}>
+        {/* Art only: the text beside it says everything, so a screen reader skips the face */}
+        <View
+          style={styles.art}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <PaymentCard kind="virtual" last4="" holderName={holderName} expiry={MASKED_EXPIRY} network="" />
         </View>
 
-        <View style={[styles.badge, { backgroundColor: colors.primary + "20" }]}>
-          <Clock size={12} color={colors.primary} />
-          <Text style={[styles.badgeText, { color: colors.primary }]}>COMING SOON</Text>
+        <View style={styles.copy}>
+          <StatusChip label="Coming soon" tone="warning" />
+          <Text variant="title" accessibilityRole="header">
+            Cards aren&apos;t available yet
+          </Text>
+          <Text color="textSecondary">
+            We&apos;re still setting up with a card issuing partner, so there&apos;s nothing to request here and no date
+            to share. Your cards will appear on this tab.
+          </Text>
         </View>
 
-        <Text style={[styles.title, { color: colors.text }]}>Virtual cards are on the way</Text>
-        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-          We are finalising our card issuing partnership. Virtual cards will be available here as
-          soon as it goes live.
-        </Text>
+        <ListGroup
+          header="What we're building"
+          footer="Fees, countries and card networks aren't set yet."
+        >
+          <ListRow icon={Globe} title="Virtual cards" subtitle="For paying online." />
+          <ListRow icon={Store} title="Physical cards" subtitle="For paying in stores." />
+          <ListRow icon={Snowflake} title="Freeze and limits" subtitle="Lock a card, and set how much it can spend." />
+        </ListGroup>
 
-        <View style={[styles.highlights, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          {HIGHLIGHTS.map(({ icon: Icon, text }) => (
-            <View key={text} style={styles.highlightRow}>
-              <Icon size={16} color={colors.primary} />
-              <Text style={[styles.highlightText, { color: colors.textSecondary }]}>{text}</Text>
-            </View>
-          ))}
-        </View>
-
-        {showBack && (
-          <TouchableOpacity
-            style={[styles.backBtn, { backgroundColor: colors.primary }]}
-            onPress={() => router.back()}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.backBtnText}>Go Back</Text>
-          </TouchableOpacity>
-        )}
+        <NoticeCard
+          icon={LifeBuoy}
+          title="Questions about cards?"
+          body="Support can tell you where things stand."
+          onPress={() => router.push('/support/contact-support' as never)}
+          testID="cards-contact-support"
+        />
       </View>
-    </View>
+    </Screen>
   );
-});
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  header: { paddingHorizontal: 20, paddingVertical: 12 },
-  headerTitle: { fontSize: 24, fontWeight: "800" },
-  content: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 28,
-    paddingBottom: 40,
-  },
-  iconWrap: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 18,
-  },
-  badge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 20,
-    marginBottom: 14,
-  },
-  badgeText: { fontSize: 11, fontWeight: "800", letterSpacing: 1 },
-  title: { fontSize: 22, fontWeight: "800", textAlign: "center", marginBottom: 10 },
-  subtitle: { fontSize: 14, lineHeight: 21, textAlign: "center", marginBottom: 24 },
-  highlights: {
-    alignSelf: "stretch",
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    gap: 14,
-  },
-  highlightRow: { flexDirection: "row", alignItems: "center", gap: 12 },
-  highlightText: { flex: 1, fontSize: 13, lineHeight: 18 },
-  backBtn: {
-    alignSelf: "stretch",
-    marginTop: 24,
-    paddingVertical: 16,
-    borderRadius: 14,
-    alignItems: "center",
-  },
-  backBtnText: { color: "#FFF", fontSize: 16, fontWeight: "700" },
+  stack: { gap: layout.sectionGap },
+  art: { width: '100%', maxWidth: ART_MAX_WIDTH, alignSelf: 'center' },
+  copy: { gap: spacing.sm },
 });

@@ -1,149 +1,54 @@
-import React, { useEffect, useRef } from "react";
-import {
-  Animated,
-  Easing,
-  Image,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
+import { Colors } from '@/constants/colors';
+import { layout, radii, spacing } from '@/constants/layout';
+import { Button } from '@/components/ui/Button';
+import { Text } from '@/components/ui/Text';
+import { useReduceMotion } from '@/hooks/useReduceMotion';
 
-const LAUNCH_BACKGROUND = "#0B0F1A";
-const logo = require("../assets/images/tcx-logo-transparent.png");
+const logo = require('../assets/images/tcx-logo-transparent.png');
 
-export function LaunchAnimation() {
-  const fade = useRef(new Animated.Value(0)).current;
-  const logoScale = useRef(new Animated.Value(0.9)).current;
-  const pulse = useRef(new Animated.Value(0)).current;
-  const spin = useRef(new Animated.Value(0)).current;
-  const progress = useRef(new Animated.Value(0)).current;
+/** Always dark: it continues the native splash (app.json), which is drawn before the chosen theme is known. */
+const colors = Colors.dark;
+const TRACK = 96;
+const FILL = 32;
+
+/**
+ * Covers the app until the first route is known. It picks up where the native splash stops, so nothing jumps.
+ * `onRetry` is given when the account could not be loaded: the bar is replaced by the reason and a way to try again.
+ */
+export function LaunchAnimation({ onRetry }: { onRetry?: () => void }) {
+  const reduceMotion = useReduceMotion();
+  const slide = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fade, {
-        toValue: 1,
-        duration: 360,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.spring(logoScale, {
-        toValue: 1,
-        tension: 55,
-        friction: 9,
-        useNativeDriver: true,
-      }),
-    ]).start();
-
-    const pulseLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, {
-          toValue: 1,
-          duration: 1300,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulse, {
-          toValue: 0,
-          duration: 1300,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ]),
+    if (reduceMotion || onRetry) return undefined;
+    const loop = Animated.loop(
+      Animated.timing(slide, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
     );
+    loop.start();
+    return () => loop.stop();
+  }, [onRetry, reduceMotion, slide]);
 
-    const spinLoop = Animated.loop(
-      Animated.timing(spin, {
-        toValue: 1,
-        duration: 4600,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      }),
-    );
-
-    const progressLoop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(progress, {
-          toValue: 1,
-          duration: 1450,
-          easing: Easing.inOut(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(progress, {
-          toValue: 0,
-          duration: 0,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
-
-    pulseLoop.start();
-    spinLoop.start();
-    progressLoop.start();
-
-    return () => {
-      pulseLoop.stop();
-      spinLoop.stop();
-      progressLoop.stop();
-    };
-  }, [fade, logoScale, progress, pulse, spin]);
-
-  const glowScale = pulse.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.96, 1.08],
-  });
-  const glowOpacity = pulse.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.18, 0.42],
-  });
-  const rotate = spin.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0deg", "360deg"],
-  });
-  const progressX = progress.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-90, 90],
-  });
+  const translateX = reduceMotion
+    ? (TRACK - FILL) / 2
+    : slide.interpolate({ inputRange: [0, 1], outputRange: [-FILL, TRACK] });
 
   return (
     <View style={styles.container}>
-      <Animated.View style={[styles.content, { opacity: fade }]}>
-        <View style={styles.logoStage}>
-          <Animated.View
-            style={[
-              styles.glow,
-              {
-                opacity: glowOpacity,
-                transform: [{ scale: glowScale }],
-              },
-            ]}
-          />
-          <Animated.View
-            style={[styles.orbit, { transform: [{ rotate }, { scale: 1.02 }] }]}
-          />
-          <Animated.View
-            style={[
-              styles.logoWrap,
-              {
-                transform: [{ scale: logoScale }],
-              },
-            ]}
-          >
-            <Image source={logo} resizeMode="contain" style={styles.logo} />
-          </Animated.View>
+      <Image source={logo} resizeMode="contain" style={styles.logo} accessible={false} />
+      {onRetry ? (
+        <View style={styles.failed}>
+          <Text variant="body" align="center" style={styles.reason} accessibilityLiveRegion="polite">
+            We can&apos;t reach TENCOINX. Check your connection and try again.
+          </Text>
+          <Button label="Try again" onPress={onRetry} testID="launch-retry" />
         </View>
-
-        <View style={styles.progressTrack}>
-          <Animated.View
-            style={[
-              styles.progressFill,
-              {
-                transform: [{ translateX: progressX }],
-              },
-            ]}
-          />
+      ) : (
+        <View style={styles.track} accessible accessibilityRole="progressbar" accessibilityLabel="Opening TENCOINX">
+          <Animated.View style={[styles.fill, { transform: [{ translateX }] }]} />
         </View>
-        <Text style={styles.caption}>Preparing your secure wallet</Text>
-      </Animated.View>
+      )}
     </View>
   );
 }
@@ -151,69 +56,32 @@ export function LaunchAnimation() {
 const styles = StyleSheet.create({
   container: {
     ...StyleSheet.absoluteFillObject,
-    alignItems: "center",
-    backgroundColor: LAUNCH_BACKGROUND,
-    justifyContent: "center",
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
     zIndex: 9999,
-    elevation: 9999,
   },
-  content: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 32,
+  // The size the splash image has on an 852 pt tall phone
+  logo: { width: 266, height: 202 },
+  // Below the logo without moving it off centre, where the native splash drew it
+  track: {
+    position: 'absolute',
+    top: '50%',
+    marginTop: 101 + spacing.xl,
+    width: TRACK,
+    height: 3,
+    borderRadius: radii.full,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceLight,
   },
-  logoStage: {
-    alignItems: "center",
-    height: 250,
-    justifyContent: "center",
-    marginBottom: 34,
-    width: 300,
+  failed: {
+    position: 'absolute',
+    top: '50%',
+    left: layout.screenPadding,
+    right: layout.screenPadding,
+    marginTop: 101 + spacing.xl,
+    gap: spacing.lg,
   },
-  glow: {
-    backgroundColor: "rgba(245,166,35,0.26)",
-    borderRadius: 118,
-    height: 236,
-    position: "absolute",
-    width: 236,
-  },
-  orbit: {
-    borderColor: "rgba(245,166,35,0.28)",
-    borderLeftColor: "transparent",
-    borderRadius: 132,
-    borderRightColor: "rgba(0,208,132,0.3)",
-    borderWidth: 2,
-    height: 264,
-    position: "absolute",
-    width: 264,
-  },
-  logoWrap: {
-    alignItems: "center",
-    height: 190,
-    justifyContent: "center",
-    width: 250,
-  },
-  logo: {
-    height: 190,
-    width: 250,
-  },
-  progressTrack: {
-    backgroundColor: "rgba(255,255,255,0.08)",
-    borderRadius: 999,
-    height: 4,
-    overflow: "hidden",
-    width: 180,
-  },
-  progressFill: {
-    backgroundColor: "#F5A623",
-    borderRadius: 999,
-    height: 4,
-    width: 72,
-  },
-  caption: {
-    color: "rgba(255,255,255,0.68)",
-    fontSize: 13,
-    fontWeight: "600",
-    letterSpacing: 0,
-    marginTop: 18,
-  },
+  reason: { color: colors.text },
+  fill: { width: FILL, height: 3, borderRadius: radii.full, backgroundColor: colors.tint },
 });

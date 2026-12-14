@@ -5,12 +5,13 @@ import { StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { loginRoute } from "@/utils/loginRoute";
 import { PayTabButton } from "@/components/ui/PayTabButton";
 import { typography } from "@/constants/typography";
 
 export default function TabLayout() {
   const { colors } = useTheme();
-  const { isLoading, isAuthenticated, hasLoggedInBefore } = useAuth();
+  const { isLoading, isAuthenticated, hasLoggedInBefore, sessionExpired } = useAuth();
   const insets = useSafeAreaInsets();
 
   if (isLoading) {
@@ -19,7 +20,7 @@ export default function TabLayout() {
 
   if (!isAuthenticated) {
     return (
-      <Redirect href={hasLoggedInBefore ? "/auth/login" : "/auth/onboarding"} />
+      <Redirect href={loginRoute(hasLoggedInBefore, sessionExpired)} />
     );
   }
 

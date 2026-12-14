@@ -1,366 +1,175 @@
-import React, { useRef, useState, useCallback, useMemo } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ActivityIndicator,
-  TouchableOpacity,
-  SafeAreaView,
-  Platform,
-  StyleProp,
-  ViewStyle,
-} from "react-native";
-import { WebView, WebViewMessageEvent } from "react-native-webview";
-import { ShieldCheck, X, RefreshCw, AlertCircle, Lock } from "lucide-react-native";
-import { useTheme } from "@/contexts/ThemeContext";
-import { useAuth } from "@/contexts/AuthContext";
-import { showMessage } from "react-native-flash-message";
+import React, { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { WifiOff, Wrench, X } from 'lucide-react-native';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ScreenBar } from '@/components/ui/ScreenBar';
+import { Text } from '@/components/ui/Text';
+import { spacing } from '@/constants/layout';
+import { useAuth } from '@/contexts/AuthContext';
+import { useTheme } from '@/contexts/ThemeContext';
+import { readWidgetEvent } from './flow/widgetEvent';
 
 export interface DojahVerificationWidgetProps {
-  /** Optional custom Dojah Widget ID. Defaults to userProfile?.settings?.dojah_widget_id or env */
+  /** Defaults to the widget id the server sends in GET /user/me (settings.dojah_widget_id). */
   widgetId?: string;
-  /** Unique reference id sent with widget to correlate on webhook (defaults to user.id) */
+  /** Sent with the widget so the server's webhook finds the customer. Defaults to the user id. */
   referenceId?: string;
-  /** Callback when verification finishes successfully */
-  onSuccess?: (response?: any) => void;
-  /** Callback when verification fails */
-  onError?: (error?: any) => void;
-  /** Callback when user closes or exits the widget */
+  /** The customer finished the widget. Not an approval: only GET /user/me says that. */
+  onSubmitted?: () => void;
+  /** The widget reported an error. A page that does not load stays here, with its own Try again. */
+  onError?: () => void;
+  /** The customer closed the widget. */
   onClose?: () => void;
-  /** Whether to show top navigation header (default true) */
+  /** Default true. */
   showHeader?: boolean;
-  /** Title shown on header (default 'Identity Verification') */
+  /** Default "Identity check". */
   title?: string;
-  /** Custom container style */
   style?: StyleProp<ViewStyle>;
 }
 
+/** Forwards the page's `window.postMessage` events to the app. */
+const BRIDGE_SCRIPT = `
+  (function() {
+    function forward(msg) {
+      try {
+        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+          window.ReactNativeWebView.postMessage(typeof msg === 'string' ? msg : JSON.stringify(msg));
+        }
+      } catch(e) {}
+    }
+    window.addEventListener('message', function(event) {
+      if (event && event.data) {
+        forward(event.data);
+      }
+    });
+  })();
+  true;
+`;
+
 export const DojahVerificationWidget: React.FC<DojahVerificationWidgetProps> = ({
-  widgetId: propWidgetId,
-  referenceId: propReferenceId,
-  onSuccess,
+  widgetId,
+  referenceId,
+  onSubmitted,
   onError,
   onClose,
   showHeader = true,
-  title = "Identity Verification",
+  title = 'Identity check',
   style,
 }) => {
   const { colors } = useTheme();
   const { user, userProfile, refreshUserProfile } = useAuth();
-  const webViewRef = useRef<WebView>(null);
-  const [hasError, setHasError] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
+  const [loadFailed, setLoadFailed] = useState(false);
 
-  // Resolve widget id: prop -> backend user me settings -> env fallback -> default sandbox
-  const activeWidgetId = useMemo(() => {
-    return (
-      propWidgetId ||
-      userProfile?.settings?.dojah_widget_id
-    );
-  }, [propWidgetId, userProfile?.settings?.dojah_widget_id]);
+  const activeWidgetId = widgetId || userProfile?.settings?.dojah_widget_id;
+  const activeReferenceId = referenceId || user?.id;
+  // The profile first: the signed-in user is not refreshed when the customer corrects their name
+  const person = userProfile ?? user;
 
-  // Construct Dojah Hosted Widget URI
   const widgetUri = useMemo(() => {
     const params = new URLSearchParams();
-    const activeReferenceId = propReferenceId || user?.id!;
-
-    params.append('widget_id', activeWidgetId ?? "");
-    params.append('reference_id', activeReferenceId);
-    if (user?.firstName) params.append("user_data[first_name]", user.firstName);
-    if (user?.lastName) params.append("user_data[last_name]", user.lastName);
-    if (user?.email) params.append("user_data[email]", user.email);
-
+    params.append('widget_id', activeWidgetId ?? '');
+    params.append('reference_id', activeReferenceId ?? '');
+    if (person?.firstName) params.append('user_data[first_name]', person.firstName);
+    if (person?.lastName) params.append('user_data[last_name]', person.lastName);
+    if (person?.email) params.append('user_data[email]', person.email);
     return `https://identity.dojah.io?${params.toString()}`;
-  }, [
-    activeWidgetId,
-    propReferenceId,
-    user?.email,
-    user?.firstName,
-    user?.id,
-    user?.lastName,
-    user?.uid,
-    userProfile?.id,
-  ]);
+  }, [activeReferenceId, activeWidgetId, person?.email, person?.firstName, person?.lastName]);
 
-  // Handle messages from Dojah widget iframe/window
   const handleMessage = useCallback(
-    async (event: WebViewMessageEvent) => {
-      try {
-        const raw = event.nativeEvent.data;
-        let payload: any = raw;
-        try {
-          payload = JSON.parse(raw);
-        } catch {
-          // payload might be plain string
-        }
-
-        console.log("[DojahWidget] Received message:", payload);
-
-        const type = String(payload?.type || payload?.event || payload?.action || payload?.status || "").toLowerCase();
-
-        // Check success events
-        if (
-          type === "success" ||
-          type === "completed" ||
-          type === "verification_completed" ||
-          payload?.verification_status === "Completed" ||
-          payload?.status === true
-        ) {
-          showMessage({
-            message: "Verification Completed",
-            description: "Your identity details have been submitted for processing.",
-            type: "success",
-            icon: "success",
-          });
-          // Refresh user profile to reflect verified status
+    (event: WebViewMessageEvent) => {
+      switch (readWidgetEvent(event.nativeEvent.data)) {
+        case 'submitted':
           void refreshUserProfile();
-          onSuccess?.(payload);
+          onSubmitted?.();
           return;
-        }
-
-        // Check close / exit events
-        if (type === "close" || type === "dismiss" || type === "exit" || type === "widget_closed") {
+        case 'closed':
           onClose?.();
           return;
-        }
-
-        // Check error events
-        if (type === "error" || type === "failed") {
-          onError?.(payload);
+        case 'failed':
+          onError?.();
           return;
-        }
-      } catch (err) {
-        console.warn("[DojahWidget] Failed to parse message:", err);
+        case 'other':
+          return;
       }
     },
-    [onSuccess, onError, onClose, refreshUserProfile],
-  );
-
-  const handleRetry = useCallback(() => {
-    setHasError(false);
-    setErrorMessage(null);
-    webViewRef.current?.reload();
-  }, []);
-
-  // Injected JavaScript to forward standard window.postMessage events to React Native
-  const injectedBridgeScript = useMemo(
-    () => `
-      (function() {
-        function forward(msg) {
-          try {
-            if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-              window.ReactNativeWebView.postMessage(typeof msg === 'string' ? msg : JSON.stringify(msg));
-            }
-          } catch(e) {}
-        }
-        window.addEventListener('message', function(event) {
-          if (event && event.data) {
-            forward(event.data);
-          }
-        });
-      })();
-      true;
-    `,
-    [],
+    [onSubmitted, onError, onClose, refreshUserProfile],
   );
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }, style]}>
-      {showHeader && (
-        <View style={[styles.header, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
-          <View style={styles.headerLeft}>
-            <View style={[styles.iconBadge, { backgroundColor: `${colors.primary}15` }]}>
-              <ShieldCheck size={20} color={colors.primary} />
-            </View>
-            <View>
-              <Text style={[styles.headerTitle, { color: colors.text }]}>{title}</Text>
-              <View style={styles.secureBadge}>
-                <Lock size={11} color={colors.success} />
-                <Text style={[styles.secureText, { color: colors.textSecondary }]}>
-                  Dojah 256-Bit SSL Encrypted
-                </Text>
-              </View>
-            </View>
-          </View>
-          {onClose && (
-            <TouchableOpacity
-              onPress={onClose}
-              style={[styles.closeButton, { backgroundColor: colors.border }]}
-              accessibilityLabel="Close verification"
-            >
-              <X size={18} color={colors.text} />
-            </TouchableOpacity>
-          )}
-        </View>
-      )}
+    <View
+      style={[
+        styles.fill,
+        { backgroundColor: colors.background, paddingTop: insets.top, paddingBottom: insets.bottom },
+        style,
+      ]}
+    >
+      {showHeader ? (
+        <ScreenBar
+          title={title}
+          subtitle="Run by Dojah, our identity partner"
+          action={onClose ? { icon: X, accessibilityLabel: 'Close the identity check', onPress: onClose } : undefined}
+        />
+      ) : null}
 
-      {!activeWidgetId ? (
-        <View style={styles.emptyContainer}>
-          <AlertCircle size={48} color={colors.warning} />
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>Configuration Required</Text>
-          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-            Dojah Widget ID is not configured yet on your account settings. Please contact support.
-          </Text>
-          {onClose && (
-            <TouchableOpacity
-              style={[styles.actionBtn, { backgroundColor: colors.primary }]}
-              onPress={onClose}
-            >
-              <Text style={styles.actionBtnText}>Go Back</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      ) : hasError ? (
-        <View style={styles.emptyContainer}>
-          <AlertCircle size={48} color={colors.danger} />
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>Connection Issue</Text>
-          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-            {errorMessage || "Unable to load identity verification widget. Please check your internet connection."}
-          </Text>
-          <TouchableOpacity
-            style={[styles.actionBtn, { backgroundColor: colors.primary }]}
-            onPress={handleRetry}
-          >
-            <RefreshCw size={16} color="#fff" style={{ marginRight: 8 }} />
-            <Text style={styles.actionBtnText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <View style={styles.webViewWrapper}>
-          <WebView
-            ref={webViewRef}
-            originWhitelist={["*"]}
-            source={{ uri: widgetUri }}
-            allowsInlineMediaPlayback
-            mediaPlaybackRequiresUserAction={false}
-            startInLoadingState
-            javaScriptEnabled
-            geolocationEnabled
-            // Required for camera/microphone access in modern react-native-webview
-            mediaCapturePermissionGrantType="grant"
-            domStorageEnabled
-            allowsFullscreenVideo
-            injectedJavaScript={injectedBridgeScript}
-            onMessage={handleMessage}
-            onError={(e) => {
-              setHasError(true);
-              setErrorMessage(e.nativeEvent.description || "Failed to load verification widget");
-              onError?.(e.nativeEvent);
-            }}
-            renderLoading={() => (
-              <View style={[styles.loadingContainer, { backgroundColor: colors.background }]}>
-                <ActivityIndicator size="large" color={colors.primary} />
-                <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-                  Connecting to Dojah Identity Verification...
-                </Text>
-              </View>
-            )}
-            style={styles.webView}
+      {!activeWidgetId || !activeReferenceId ? (
+        <View style={styles.centred}>
+          <EmptyState
+            icon={Wrench}
+            title="Identity checks are not available right now"
+            body="Contact support and we will tell you when you can verify."
+            actionLabel={onClose ? 'Go back' : undefined}
+            onAction={onClose}
           />
         </View>
+      ) : loadFailed ? (
+        <View style={styles.centred}>
+          <EmptyState
+            icon={WifiOff}
+            title="The identity check did not load"
+            body="Check your internet connection, then try again."
+            actionLabel="Try again"
+            // Mounts the web view again, which loads the page afresh
+            onAction={() => setLoadFailed(false)}
+          />
+        </View>
+      ) : (
+        <WebView
+          originWhitelist={['https://*']}
+          source={{ uri: widgetUri }}
+          allowsInlineMediaPlayback
+          mediaPlaybackRequiresUserAction={false}
+          startInLoadingState
+          javaScriptEnabled
+          geolocationEnabled
+          // iOS: Dojah's own page gets the camera at once; a page on any other host has to ask the customer
+          mediaCapturePermissionGrantType="grantIfSameHostElsePrompt"
+          domStorageEnabled
+          allowsFullscreenVideo
+          injectedJavaScript={BRIDGE_SCRIPT}
+          onMessage={handleMessage}
+          onError={() => setLoadFailed(true)}
+          renderLoading={() => (
+            <View style={[StyleSheet.absoluteFill, styles.loading, { backgroundColor: colors.background }]}>
+              <ActivityIndicator color={colors.tint} />
+              <Text color="textSecondary" accessibilityLiveRegion="polite">
+                Opening the identity check
+              </Text>
+            </View>
+          )}
+          style={styles.webView}
+        />
       )}
-    </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  headerLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  iconBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-  },
-  secureBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: 2,
-  },
-  secureText: {
-    fontSize: 11,
-    fontWeight: "500",
-  },
-  closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  webViewWrapper: {
-    flex: 1,
-  },
-  webView: {
-    flex: 1,
-    backgroundColor: "transparent",
-  },
-  loadingContainer: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 24,
-    zIndex: 10,
-  },
-  loadingText: {
-    marginTop: 14,
-    fontSize: 14,
-    fontWeight: "500",
-    textAlign: "center",
-  },
-  emptyContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 32,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    marginTop: 16,
-    textAlign: "center",
-  },
-  emptyText: {
-    fontSize: 14,
-    lineHeight: 20,
-    marginTop: 8,
-    textAlign: "center",
-    maxWidth: 320,
-  },
-  actionBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 10,
-    marginTop: 24,
-  },
-  actionBtnText: {
-    color: "#fff",
-    fontSize: 15,
-    fontWeight: "600",
-  },
+  fill: { flex: 1 },
+  webView: { flex: 1, backgroundColor: 'transparent' },
+  centred: { flex: 1, justifyContent: 'center', padding: spacing.lg },
+  loading: { alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xxl },
 });
 
-export default DojahVerificationWidget;

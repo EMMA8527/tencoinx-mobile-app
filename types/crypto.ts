@@ -1,4 +1,3 @@
-
 export interface TokenMedia {
     url: string;
     type: string;
@@ -37,22 +36,6 @@ export interface SupportedToken {
     media: TokenMedia;
     features: string[] | any[];
     blockchains: SupportedBlockchain[];
-}
-
-export interface SupportedTokenListApiResponse {
-    success: boolean;
-    data: SupportedToken[];
-    totalPage: number;
-    pageNo: number;
-    pageLimit: number;
-}
-
-export interface DisplayToken {
-    id: string;
-    symbol: string;
-    name: string;
-    logo: string;
-    chains?: SupportedBlockchain[];
 }
 
 export interface CryptoWalletAsset {

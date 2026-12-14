@@ -141,7 +141,7 @@ export const [CryptoApiProvider, useCryptoApi] = createContextHook(() => {
   });
 
   const { mutateAsync: sellCrypto, isPending: sellCryptoPending } = useMutation({
-    mutationFn: async (params: { idempotencyKey: string; amount: number; token: string; network: string; pin: string; refundAddress?: string; }) => {
+    mutationFn: async (params: { idempotencyKey: string; amount: number; token: string; network: string; pin: string; payoutAccountId: string; minFiatAmount: string; refundAddress?: string; }) => {
       const token = await getToken();
       if (!token) throw new Error("Unauthenticated");
       const res = await api.crypto.sell(token, params);

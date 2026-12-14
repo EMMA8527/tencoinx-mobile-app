@@ -1,4 +1,3 @@
-
 export interface UserLocation {
   countryCode: string;
   countryName: string;
@@ -23,13 +22,3 @@ export interface VerificationData {
   identityVerified?: boolean;
   session?: string | null;
 }
-
-export interface DeviceInfo {
-  id: string;
-  name: string;
-  location: string;
-  lastActive: string;
-  isCurrent: boolean;
-  platform: string;
-}
-

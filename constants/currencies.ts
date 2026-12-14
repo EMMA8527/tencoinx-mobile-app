@@ -10,23 +10,6 @@ export interface Currency extends CurrencyInfo {
   rate: number;
 }
 
-export const countryToCurrency: Record<string, string> = {
-  NG: 'NGN', GH: 'GHS', KE: 'KES', ZA: 'ZAR', EG: 'EGP',
-  TZ: 'TZS', UG: 'UGX', SN: 'XOF', CI: 'XOF', CM: 'XAF',
-  MA: 'MAD', ET: 'ETB', RW: 'RWF', ZM: 'ZMW', BW: 'BWP',
-  MW: 'MWK', AO: 'AOA', MZ: 'MZN', NA: 'NAD', SL: 'SLL',
-  DZ: 'DZD', US: 'USD',
-};
-
-export function getCurrencyForCountry(countryCode: string): CurrencyInfo {
-  const code = countryToCurrency[countryCode];
-  if (code) {
-    const found = currencies.find(c => c.code === code);
-    if (found) return found;
-  }
-  return currencies[0];
-}
-
 export function findCurrency(code: string | null | undefined): CurrencyInfo | undefined {
   return currencies.find(c => c.code === code);
 }

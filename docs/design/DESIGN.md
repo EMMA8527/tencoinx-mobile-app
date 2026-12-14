@@ -1,6 +1,6 @@
 # TENCOINX mobile design guide
 
-This guide is the source of truth for the app's UI (D-012, amended by D-013). Every screen is rebuilt to it. D-013 (the CEO's feedback) brought the type and component sizes down one step, made the full name the only name, and added the Markets, Watchlist, Refer & Earn and Create account screens (section 12). The three card screens (Cards, Request a card, Delivery address) were then designed from the CEO's references of 2026-12-13; they are designed only (section 12.8 to 12.10). The reference is the CTO's home screen, `reference-home-dark.jpg` in this folder. All measurements below are in points, read from that screenshot (853 px wide, about 2.17 px per pt on a 393 pt phone).
+This guide is the source of truth for the app's UI (D-012, amended by D-013). Every screen is rebuilt to it. D-013 (the CEO's feedback) brought the type and component sizes down one step, made the full name the only name, and added the Markets, Watchlist, Refer & Earn and Create account screens (section 12). The three card screens (Cards, Request a card, Delivery address) were then designed from the CEO's references of 2026-12-13; they are designed only (section 12.8 to 12.10). The four referral screens (Refer & earn, Referral rules, Referral wallet, My referrals) were designed from the CEO's references of 2026-12-12 and the official programme policy (`docs-referral-programme.md`, D-027); they are designed only (section 12.6). The reference is the CTO's home screen, `reference-home-dark.jpg` in this folder. All measurements below are in points, read from that screenshot (853 px wide, about 2.17 px per pt on a 393 pt phone).
 
 Where the guide and the reference disagree, the reference wins on look. AGENTS.md §5 still wins on accessibility. Each place where it does is marked **AA override** below.
 
@@ -326,11 +326,15 @@ Build these once in `components/ui/` and compose every screen from them.
 ### Transaction shortcuts
 - Five status filters into History: All, Pending, In process, Successful, Failed. Tiles 56 tall with an 18 pt **neutral** icon (`textSecondary`) and a `captionStrong` label. Colour appears only on the count badges: `warning` for Pending and In process, `danger` for Failed.
 
-### Referral components (designed only, D-013)
+### Referral components (designed only, D-013; reworked to the programme policy, D-027)
+The CEO's referral references (`references/ceo-2026-12-12/`) set the content and layout; the colours stay the night vault (no purple, no glow, no 3D art, no new tokens). The rate, the limit, every amount, the minimum withdrawal and every status come from the server.
 - **Referral code card:** the code and the link as read-only copy fields with 44 pt copy buttons; **one** gold "Share invitation" button with a 48 × 48 QR button; four share targets (WhatsApp, Telegram, SMS, More) with neutral lucide icons and a `caption` label.
-- **Stat strip:** four figures (friends invited, active referrals, total earned, pending) in one card with hairline dividers; neutral icons.
+- **Stat strip:** four figures (friends invited, active referrals, total earned, pending) in one card with hairline dividers; neutral icons. A **three-cell facts variant** states the programme at a glance: commission rate, commissions per friend, friends you can invite.
 - **Step flow** ("How it works"): a real sequence, so a numbered, vertical list, with the digit circles in the gold wash.
-- **Referral wallet card:** the one gold-bordered card on that screen: a wallet well, "Referral wallet", the withdrawable amount in `title` and `primaryLight`, a chevron. The whole card is the pressable.
+- **Commission progress** (new): a **bar** of five pips, one per commission, and a **row** (a masked handle, the joined date, a status chip and the bar). Pips on: `tint`; off: `borderStrong` at 45%; a completed friend's pips go `textMuted`, because nothing more can be earned. Statuses: Active (`success`), Completed (neutral, with a check), Not verified yet (`warning`, with a clock). A friend is never shown by full name.
+- **Commission track** (new): the five-commission limit drawn once: five `tint` steps at 20%, then a locked "6th and after: No commission", for the Rules screen's example. It shows the rule, never the user's progress.
+- **Value chip** (a recipe on the Rules screen): the filter chip's "on" recipe (`primarySoft` over `surface`, `primaryBorder`, `primaryLight`) at 28 tall, for a rule's figure ("20%", "5 times", "No limit").
+- **Referral wallet card:** the one gold-bordered card on Refer & earn: a wallet well, "Referral wallet", the withdrawable amount in `title` and `primaryLight`, a chevron. The whole card is the pressable. It is **pinned at the bottom** of that pushed screen, as in the reference. On the wallet screen itself the balance card is the HeroCard shell.
 
 ### Card components (designed only)
 The CEO's card references (`references/ceo-2026-12-13/`) show the content and layout; the colours stay the night vault (no purple, no glow, no new tokens). There is no card issuer and no backend yet.
@@ -444,7 +448,7 @@ Each screen is a 393 pt phone composition in the design system's "Screens" group
 
 Three of them have no backend yet:
 - **The card screens** (Cards, Request a card, Delivery address) are designed only: there is no card issuer and no backend. The fees, limits and delivery times in them are the reference's figures and must come from the server.
-- **Refer & Earn is designed but has no backend yet (D-013).** Commission, a referral wallet and payouts move money, so it needs a product spec before it is built.
+- **Refer & Earn is designed but has no backend yet (D-013).** Commission, a referral wallet and payouts move money. The official programme policy (D-027) is now the product spec for the rules, but the ledger, the settlement rules and the withdrawal flow still need design and the open points in 12.6 before it is built.
 - **Convert has no backend flow yet.** Its Home tile is drawn and ships disabled.
 
 ### 12.1 Home (updated)
@@ -473,9 +477,47 @@ Three of them have no backend yet:
 - **Primary action:** "Add coins to watchlist". Two tabs (My watchlist, Recently viewed), a "Clear recent views" action, and an empty watchlist state.
 - **Data each screen needs:** **watchlist storage** (per-user coin ids with order, and add, remove and reorder; likely missing, and could start on the device and sync later); **recently viewed** (a capped list of coin ids with last-viewed time; can live on the device, cleared on logout); price, 24h change, name, ticker, logo and a 7-day series per coin.
 
-### 12.6 Refer & Earn (designed only)
-- **Primary action:** "Share invitation". The code and link, share targets, QR, the stat strip, "How it works", and the referral wallet.
-- **Data each screen needs (none exists today):** a referral code, link and commission rate per user; counts for friends invited, active referrals, total earned and pending; a referral wallet balance, a withdrawal flow and the ledger entries behind it (money: needs a product spec and a ledger design); attribution of the code at sign-up; fraud and self-referral rules; programme terms.
+### 12.6 Refer & earn (designed only)
+Four screens, built from the CEO's references of 2026-12-12 (`referral-home.jpg`, `referral-rules.jpg`) and the official policy (`docs-referral-programme.md`, D-027), in the night vault. Images: `screens/referral/`. The policy decides every fact. Where the reference and the policy differ, the policy wins and the departure is written down.
+
+**Refer & earn** (`screens/referral/ReferEarnScreen.png`)
+- **Primary action:** "Share invitation". The one gold border is the referral wallet card, pinned at the bottom. A pushed screen: no tab bar.
+- **Top to bottom:** the title "Refer & earn" with a back button and a support button; the headline "Invite friends, earn 20%" and "Earn 20% of your friends' trading fees on the first 5 eligible commissions from each friend."; the facts strip (commission rate 20%, commissions per friend 5, friends you can invite: no limit); segments "My referrals" and "Rules"; four figures (friends invited, active referrals, total earned, pending); the code and link with copy, Share invitation, QR, WhatsApp, Telegram, SMS and More; "Commission progress" with "View all" and up to three rows (a masked handle, joined date, "n of 5" with a bar, a status); the referral wallet card with the amount available to withdraw.
+- **Departures:** no logo, gift art or purple; the four figures are one strip; the bar is five pips; friends are masked handles ("@ch***ma"), never full names; Completed is neutral, not green; the "Rules" segment pushes the Rules screen.
+- **Phones:** dark, light, no referrals yet, loading.
+
+**Referral rules** (`ReferralRulesScreen.png`; no primary action, a reading screen)
+- The facts strip, How it works (StepFlow, four steps), Key referral rules (six rows, the first three with a gold value chip: 20%, 5 times, no limit), the five-commission example as a track with "6th and after: No commission", and the Important note; then the policy's line that taking part does not guarantee referral income.
+- **Corrections from the policy:** "up to 5 times per friend" (the limit is per referred friend); commission is 20% of the trading fee, not of the trade; commissions are credited once they clear, not "automatically"; withdrawal is "with the methods TENCOINX supports", not "to your Fiat or Crypto wallet"; the reference's decorative green checks are dropped.
+- **Phones:** dark, light.
+
+**Referral wallet** (`ReferralWalletScreen.png`; policy section 7, no CEO reference)
+- **Primary action:** "Withdraw". The one gold border is the balance card: "Available to withdraw" as the hero, then total earned and pending. History has segments Commissions (pending, available, reversed) and Withdrawals (successful, pending, failed, reversed, each failed or reversed one with its reason), and "Show more".
+- **Withdraw unavailable** is never just a dimmed button: below the minimum ("The minimum withdrawal is ₦5,000.00. You need ₦3,800.00 more."), identity not verified (a notice that opens KYC and "Verify your identity to withdraw."), or nothing available; the reason sits under the button at full strength and is its description.
+- **Phones:** dark, light (Withdrawals), below the minimum, not verified, nothing earned yet, loading.
+
+**My referrals** (`ReferralListScreen.png`)
+- Filters All, Active, Completed; the CommissionProgress rows; "Showing 7 of 12" and "Show more" (paged, 20 at a time). A friend who is not verified yet appears under All only.
+- **Phones:** dark, light (Active), no referrals yet, a filter with no matches, loading.
+
+**Error and offline** (all four): an ErrorBanner with Retry over the last known data; an unknown figure is an en dash, never 0; offline keeps the cached figures and copy and Share working, and disables Withdraw with "You're offline."
+
+**Open points (the CTO decides; the design does not):**
+1. Which currency the referral wallet is held in (naira, dollars or the coin). The designs show naira because the reference does.
+2. The minimum withdrawal, and the withdrawal fees.
+3. What makes a referral "active".
+4. When pending becomes available (policy 6.4, 7.2: "settlement and validation").
+5. "No limit on friends" is the CEO's statement; the policy is silent on it.
+7. Which withdrawal methods exist (7.3).
+
+- **Data these screens need (none exists today):**
+  - per user: a referral code, link, commission rate and per-friend limit;
+  - counts: friends invited, active referrals, total earned, pending;
+  - per friend: a masked handle, joined date, commission counter (0 to 5) and status, paged and filterable;
+  - the wallet: available, total earned, pending and currency;
+  - the commission ledger (policy 9) and the withdrawal history with statuses and reasons, paged;
+  - the minimum, the fees and the limits, the user's verification state, and the withdrawal flow with an idempotency key (money: needs a product spec and a ledger design);
+  - attribution of the code at sign-up, and the fraud and self-referral rules (policy 4 and 10).
 
 ### 12.7 Create account
 Built from the CEO's sign-up reference (`references/ceo-2026-12-11/signup.jpg`), with one Full name field in place of First, Middle and Last name (D-013).
@@ -538,7 +580,9 @@ Built from `references/ceo-2026-12-13/delivery-address.jpg`. The step after choo
 | Change over 24h, 7d, 30d and 1y, sortable | Gainers, Losers | to check |
 | Coin listing timestamp | New listings | likely missing |
 | Watchlist and recently viewed | Watchlist, Markets stars | likely missing |
-| Referral programme, wallet and payouts | Refer & Earn | missing, needs a product spec |
+| Referral code, link, rate and per-friend limit; counts (invited, active, earned, pending) | Refer & earn, Referral rules | missing; policy exists (D-027), "active" is undefined |
+| Per-friend commission counter, masked handle, status; paged and filterable | Refer & earn, My referrals | missing |
+| Referral wallet (available, total, pending, currency), commission ledger, withdrawal history and the withdrawal flow with a minimum, fees and an idempotency key | Referral wallet | missing; money: needs a ledger design, the currency, the minimum and the settlement timing |
 | Single `fullName` on sign-up and profile | Create account, Home | queued (D-013) |
 | Transaction counts by status | Home shortcuts | optional |
 | Convert flow | Home | missing |

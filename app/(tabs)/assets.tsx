@@ -1,175 +1,272 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  TouchableOpacity,
-  TextInput,
-  RefreshControl,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
+import React, { useCallback, useMemo, useState } from 'react';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Search, Eye, EyeOff, Bell, Sun, Moon, Loader } from 'lucide-react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
+import { Search, SearchX, Wallet } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
-import { useApi } from '@/contexts/ApiContext';
-import FeatureRestrictionNotice from '@/components/FeatureRestrictionNotice';
-import { assetsTabStyles } from "@/styles/assets/assets-tab.styles";
-import { useCryptoApi } from '@/contexts/app/CryptoApiContext';
-import { CryptoWalletAsset } from '@/types/crypto';
+import { useApi, OVERVIEW_QUERY_KEY } from '@/contexts/ApiContext';
+import { useMarketUniverse } from '@/hooks/useMarketData';
+import { useOffline } from '@/hooks/useOffline';
+import { layout } from '@/constants/layout';
 import { CryptoLogo } from '@/utils/crypto';
+import { formatClock } from '@/utils/market';
+import { formatFiatAmount, formatUsdValue, portfolioChange24h } from '@/utils/portfolio';
+import { Card } from '@/components/ui/Card';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorBanner } from '@/components/ui/ErrorBanner';
+import { InfoLine } from '@/components/ui/InfoLine';
+import { ListGroup } from '@/components/ui/ListGroup';
+import { ListRow } from '@/components/ui/ListRow';
+import { ListSkeleton } from '@/components/ui/ListSkeleton';
+import { Screen } from '@/components/ui/Screen';
+import { ScreenBar } from '@/components/ui/ScreenBar';
+import { Text } from '@/components/ui/Text';
+import { SearchField } from '@/components/market/SearchField';
+import { AssetsHero } from '@/components/assets/AssetsHero';
+import { HoldingRow } from '@/components/assets/HoldingRow';
+import { TradeActionRow, useTradeActions } from '@/components/assets/TradeActionRow';
+import {
+  SEARCH_MIN_HOLDINGS,
+  buildHoldings,
+  countUnpriced,
+  matchesHolding,
+  type AssetHolding,
+} from '@/components/assets/holdings';
 
-export default function CoinsScreen() {
+/** Space under the content for the raised Pay button, which overhangs the tab bar. */
+const BOTTOM_INSET = layout.payButtonRaise + 24;
+const MASK = '••••';
 
-  const [walletAssets, setWalletAssets] = useState<CryptoWalletAsset[]>([])
-  const [isLoading, setIsLoading] = useState<boolean>(false)
-  const [refreshing, setRefreshing] = useState<boolean>(false);
+const coinPath = (symbol: string): string =>
+  `/crypto/coin-detail?symbol=${encodeURIComponent(symbol)}&coinId=${encodeURIComponent(symbol)}`;
 
-  const { colors, mode, formatUsd, balanceVisible, toggleBalanceVisible, toggleTheme } = useTheme();
-  const { refetchOverview } = useApi();
-  const { getWalletAssets } = useCryptoApi();
+export default function AssetsScreen() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { colors, balanceVisible, toggleBalanceVisible } = useTheme();
+  const { overview, overviewLoading, overviewError, refetchOverview } = useApi();
+  const market = useMarketUniverse();
 
-  const fetchAssets = useCallback(async () => {
-    try {
-      const res = await getWalletAssets();
-      setWalletAssets(res?.assets || []);
-    } catch (e) {
-      console.error("Failed to fetch wallet assets:", e);
-    }
-  }, [getWalletAssets]);
+  const hidden = !balanceVisible;
+  const offline = useOffline(overviewError);
+  const [refreshing, setRefreshing] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
 
-  useEffect(() => {
-    setIsLoading(true);
-    fetchAssets().finally(() => {
-      setIsLoading(false);
-    });
-  }, [fetchAssets]);
+  const { actions, run } = useTradeActions({ offline });
 
-  const onRefresh = useCallback(async () => {
+  const go = useCallback(
+    (path: string) => {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      router.push(path as never);
+    },
+    [router],
+  );
+
+  const refresh = useCallback(async () => {
     setRefreshing(true);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
-      await Promise.allSettled([
-        fetchAssets(),
-        refetchOverview?.(),
-      ]);
+      await Promise.allSettled([refetchOverview(), market.refetch()]);
     } finally {
       setRefreshing(false);
     }
-  }, [fetchAssets, refetchOverview]);
+  }, [refetchOverview, market]);
 
-  const formatAmount = formatUsd;
-  const insets = useSafeAreaInsets();
-  const router = useRouter();
-  const [search, setSearch] = useState('');
+  const holdings = useMemo(
+    () => buildHoldings(overview?.crypto?.assets ?? [], market.data),
+    [overview?.crypto?.assets, market.data],
+  );
+  const visible = useMemo(() => holdings.filter((holding) => matchesHolding(holding, query)), [holdings, query]);
+  const unpricedCount = countUnpriced(holdings);
 
-  const filtered = useMemo(() => {
-    if (!search.trim()) return walletAssets;
-    const q = search.toLowerCase();
-    return walletAssets.filter(c => c.tokenName.toLowerCase().includes(q) || c.tokenSymbol.toLowerCase().includes(q));
-  }, [search, walletAssets]);
+  const totalUsd = overview?.total?.balanceInUsd == null ? null : Number(overview.total.balanceInUsd);
+  const cryptoUsd = overview?.crypto?.balanceInUsd == null ? null : Number(overview.crypto.balanceInUsd);
+  const change24h = useMemo(
+    () =>
+      totalUsd === null
+        ? null
+        : portfolioChange24h(
+            holdings.flatMap((holding: AssetHolding) =>
+              holding.valueUsd === null ? [] : [{ valueUsd: holding.valueUsd, change24h: holding.change24h }],
+            ),
+            totalUsd,
+          ),
+    [holdings, totalUsd],
+  );
 
-  const handleCoinPress = useCallback((token: CryptoWalletAsset) => {
-    router.push({ pathname: '/crypto/coin-detail', params: { assetId: token.tokenSymbol } } as any);
-  }, [router]);
+  const wallet = overview?.wallet ?? null;
+  const fiatDisplay = wallet ? formatFiatAmount(wallet.balance, wallet.symbol) : null;
+  const fiatUsd = wallet?.balanceInUsd == null ? null : formatUsdValue(Number(wallet.balanceInUsd));
 
-  const formatCryptoAmount = useCallback((amount: number): string => {
-    if (amount === 0) return '0';
-    if (amount >= 1) return amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
-    return amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 });
+  // When each state shows: nothing cached yet, a failed refresh over cached figures, or a failure with nothing to show
+  const pending = overviewLoading && !overview;
+  const failed = overviewError !== null && !offline;
+  const failedWithNothing = !overview && !pending;
+  const savedAt = (queryClient.getQueryState(OVERVIEW_QUERY_KEY)?.dataUpdatedAt ?? 0) || null;
+  const searchAvailable = holdings.length >= SEARCH_MIN_HOLDINGS;
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    setQuery('');
   }, []);
 
-  const renderItem = useCallback(({ item }: { item: CryptoWalletAsset }) => {
-    const balance = Number(item.balance);
-    const usdValue = item.balanceInUsd;
-    const logo = CryptoLogo(item.tokenSymbol)
-
-    return (
-      <TouchableOpacity
-        key={item.tokenSymbol}
-        style={[styles.coinRow, { backgroundColor: colors.surface, borderColor: colors.border }]}
-        onPress={() => handleCoinPress(item)}
-        activeOpacity={0.7}
-      >
-        <Image source={{ uri: logo }} style={[styles.logo, { backgroundColor: colors.surfaceLight }]} contentFit="contain" />
-        <View style={styles.info}>
-          <Text style={[styles.name, { color: colors.text }]}>{item.tokenName}</Text>
-          <Text style={[styles.symbol, { color: colors.textSecondary }]}>{item.tokenSymbol}</Text>
-        </View>
-        <View style={styles.priceCol}>
-          <Text style={[styles.price, { color: colors.text }]}>
-            {balanceVisible ? `${formatCryptoAmount(balance)}` : '••••'}
-          </Text>
-          <Text style={[styles.change, { color: colors.textSecondary }]}>
-            {balanceVisible ? `≈ $${formatAmount(Number(usdValue))}` : '••••'}
-          </Text>
-        </View>
-      </TouchableOpacity>
-    );
-  }, [colors, formatAmount, formatCryptoAmount, handleCoinPress, balanceVisible]);
-
   return (
-    <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <Text style={[styles.headerTitle, { color: colors.text }]}>Assets</Text>
-        <View style={styles.headerRight}>
-          <TouchableOpacity onPress={toggleBalanceVisible} style={[styles.iconBtn, { backgroundColor: colors.surfaceLight }]}>
-            {balanceVisible ? <Eye size={18} color={colors.textSecondary} /> : <EyeOff size={18} color={colors.textSecondary} />}
-          </TouchableOpacity>
-          <TouchableOpacity onPress={toggleTheme} style={[styles.iconBtn, { backgroundColor: (mode === 'dark' ? colors.warning : colors.info) + '20' }]} testID="theme-toggle">
-            {mode === 'dark' ? <Sun size={18} color={colors.warning} /> : <Moon size={18} color={colors.info} />}
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => router.push('/notifications' as any)} style={[styles.iconBtn, { backgroundColor: colors.surfaceLight }]}>
-            <Bell size={18} color={colors.textSecondary} />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <FeatureRestrictionNotice feature="tradingEnabled" style={{ marginHorizontal: 20, marginBottom: 10 }} />
-
-      <View style={styles.listHeader}>
-        <View style={[styles.searchBox, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
-          <Search size={18} color={colors.textMuted} />
-          <TextInput
-            style={[styles.searchInput, { color: colors.text }]}
-            placeholder="Search Assets..."
-            placeholderTextColor={colors.textMuted}
-            value={search}
-            onChangeText={setSearch}
-          />
-        </View>
-        <View style={styles.colHeaders}>
-          <Text style={[styles.colText, { color: colors.textMuted }]}>Asset</Text>
-          <View style={styles.colRight}>
-            <Text style={[styles.colText, { color: colors.textMuted, textAlign: 'right' as const }]}>Holdings</Text>
-          </View>
-        </View>
-      </View>
-
-      {isLoading ? (
-        <View style={{ flex: 1, justifyContent: 'flex-start', alignItems: 'center', paddingTop: insets.top + 0 }}>
-          <Loader size={40} color={colors.text} strokeWidth={2.5} />
-        </View>
-      ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={item => item.tokenName || item.tokenSymbol}
-          renderItem={renderItem}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[styles.list, { flexGrow: 1 }]}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={colors.primary}
-              colors={[colors.primary]}
-            />
+    <Screen
+      testID="assets-screen"
+      bottomInset={BOTTOM_INSET}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={refresh}
+          tintColor={colors.primary}
+          colors={[colors.primary]}
+        />
+      }
+      header={
+        <ScreenBar
+          title="Assets"
+          subtitle="Your wallets and coins"
+          action={
+            searchAvailable
+              ? {
+                  icon: Search,
+                  accessibilityLabel: searchOpen ? 'Close search' : 'Search coins',
+                  selected: searchOpen,
+                  onPress: searchOpen ? closeSearch : () => setSearchOpen(true),
+                  testID: 'assets-search',
+                }
+              : undefined
           }
-        />)}
-    </View>
+        />
+      }
+    >
+      <View style={styles.stack}>
+        {offline ? (
+          <ErrorBanner
+            tone="offline"
+            message={overview ? "You're offline. Balances may be out of date." : "You're offline. Reconnect to see your balances."}
+          />
+        ) : null}
+        {failed ? (
+          <ErrorBanner
+            message={
+              overview
+                ? `Couldn't refresh your balances. Showing figures from ${savedAt ? formatClock(savedAt) : 'earlier'}.`
+                : "Couldn't load your balances. Check your connection, then try again."
+            }
+            onRetry={() => void refetchOverview()}
+          />
+        ) : null}
+
+        {failedWithNothing ? null : (
+          <AssetsHero
+            loading={pending}
+            totalUsd={totalUsd}
+            change24h={change24h}
+            unpricedCount={unpricedCount}
+            hidden={hidden}
+            onToggleHidden={toggleBalanceVisible}
+          />
+        )}
+
+        <TradeActionRow actions={actions} run={run} />
+
+        {searchOpen && searchAvailable ? (
+          <SearchField value={query} onChangeText={setQuery} label="Search coins" autoFocus testID="assets-search-field" />
+        ) : null}
+
+        {failedWithNothing ? null : (
+          <>
+            {pending || wallet ? (
+              <View>
+                <ListGroup header="Fiat wallet">
+                  {pending || !wallet ? (
+                    <ListSkeleton rows={1} grouped={false} />
+                  ) : (
+                    <ListRow
+                      testID="fiat-wallet"
+                      icon={Wallet}
+                      title={`${wallet.currency} wallet`}
+                      value={hidden ? MASK : (fiatDisplay ?? '–')}
+                      subValue={fiatUsd && !hidden ? `≈ ${fiatUsd}` : undefined}
+                      onPress={() => go('/(tabs)/pay')}
+                      accessibilityLabel={
+                        hidden
+                          ? `${wallet.currency} wallet, balance hidden`
+                          : `${wallet.currency} wallet, ${fiatDisplay ?? 'balance unavailable'}${fiatUsd ? `, about ${fiatUsd}` : ''}. Opens Pay.`
+                      }
+                    />
+                  )}
+                </ListGroup>
+              </View>
+            ) : null}
+
+            <View style={styles.cryptoHeader}>
+              <Text variant="bodyStrong" color="textSecondary" accessibilityRole="header">
+                Crypto
+              </Text>
+              {!pending && cryptoUsd !== null ? (
+                <Text variant="bodyStrong" color="primaryLight" tabular>
+                  {hidden ? MASK : formatUsdValue(cryptoUsd)}
+                </Text>
+              ) : null}
+            </View>
+
+            {pending ? (
+              <ListSkeleton rows={3} />
+            ) : holdings.length === 0 ? (
+              <Card>
+                <EmptyState
+                  icon={Wallet}
+                  title="No crypto yet"
+                  body="Buy crypto with your naira balance, or receive it from another wallet."
+                  actionLabel="Buy crypto"
+                  onAction={() => run('buy')}
+                />
+              </Card>
+            ) : visible.length === 0 ? (
+              <Card>
+                <EmptyState
+                  icon={SearchX}
+                  title="No coins match"
+                  body="Check the spelling, or search by ticker."
+                  actionLabel="Clear search"
+                  onAction={() => setQuery('')}
+                />
+              </Card>
+            ) : (
+              <>
+                {market.error && !offline ? (
+                  <InfoLine text="24h changes aren't available right now. Pull down to try again." />
+                ) : null}
+                <ListGroup separatorInset={layout.cardPadding + 32 + 12} testID="crypto-list">
+                  {visible.map((holding) => (
+                    <HoldingRow
+                      key={holding.symbol}
+                      holding={holding}
+                      logoUri={CryptoLogo(holding.symbol)}
+                      hidden={hidden}
+                      onPress={() => go(coinPath(holding.symbol))}
+                    />
+                  ))}
+                </ListGroup>
+              </>
+            )}
+          </>
+        )}
+      </View>
+    </Screen>
   );
 }
 
-const styles = assetsTabStyles
-
+const styles = StyleSheet.create({
+  stack: { gap: layout.stackGap },
+  cryptoHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+    marginTop: 6,
+  },
+});
