@@ -103,6 +103,17 @@ export function StatusExplainer({ detail }: { detail: DetailModel }) {
   );
 }
 
+/** Money taken back after the bank paid a withdrawal we had already returned: how much, and why. */
+export function TakenBack({ detail: { takenBack } }: { detail: DetailModel }) {
+  if (takenBack === null) return null;
+  return (
+    <View style={styles.section} testID="detail-taken-back">
+      <DetailRows rows={[{ label: 'Taken back', value: takenBack.amount, emphasis: true }]} />
+      <InfoLine text={takenBack.why} />
+    </View>
+  );
+}
+
 /** The stages of a trade, with where it is now. */
 export function TradeProgress({ detail }: { detail: DetailModel }) {
   if (detail.steps.length === 0) return null;

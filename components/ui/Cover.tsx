@@ -1,7 +1,8 @@
 import React from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { useTheme } from '@/contexts/ThemeContext';
-import { useIsCovered } from '@/hooks/useAppLock';
+import { useAuth } from '@/contexts/AuthContext';
+import { useAppLock, useIsCovered } from '@/hooks/useAppLock';
 
 const logo = require('../../assets/images/tcx-logo-transparent.png');
 
@@ -11,7 +12,11 @@ const logo = require('../../assets/images/tcx-logo-transparent.png');
  */
 export function Cover() {
   const { colors } = useTheme();
-  if (!useIsCovered()) return null;
+  const covered = useIsCovered();
+  const { inFront } = useAppLock();
+  // A support-only sign-in has no lock, but its conversations do not belong in the app switcher either
+  const supportBehind = useAuth().session.kind === 'support' && !inFront;
+  if (!covered && !supportBehind) return null;
   return (
     <View
       accessibilityElementsHidden

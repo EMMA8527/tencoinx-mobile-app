@@ -12,7 +12,7 @@ import { pushDevice } from '@/services/pushDevice';
 import { STORAGE_KEYS } from '@/types/general';
 import secureStorage from '@/utils/secureStorage';
 import type { NotificationTarget } from './notificationModel';
-import { foregroundText, pushTarget, staleQueries, type PushEvent } from './pushMessage';
+import { foregroundText, pushTarget, staleQueries, supportOnlyTarget, type PushEvent } from './pushMessage';
 import { takeMoneyMoved } from './pushMoment';
 import { PushPromptSheet } from './PushPromptSheet';
 import { askForPush } from './usePushPermission';
@@ -30,7 +30,8 @@ const TAP_LIFETIME_MS = 10 * 60_000;
  * right one for this customer (no launch or login redirect is pending).
  */
 export function PushHost({ ready }: { ready: boolean }) {
-  const { isAuthenticated, isLoading, sessionCount, userProfile, getToken, refreshUserProfile } = useAuth();
+  const { isAuthenticated, isLoading, session, sessionCount, userProfile, getToken, refreshUserProfile } = useAuth();
+  const supportOnly = session.kind === 'support';
   const locked = useIsLocked();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -38,8 +39,8 @@ export function PushHost({ ready }: { ready: boolean }) {
   const root = segments[0];
 
   const pushEnabled = userProfile?.profile?.pushNotificationEnable;
-  const latest = useRef({ isAuthenticated, pushEnabled, refreshUserProfile });
-  latest.current = { isAuthenticated, pushEnabled, refreshUserProfile };
+  const latest = useRef({ isAuthenticated, supportOnly, pushEnabled, refreshUserProfile });
+  latest.current = { isAuthenticated, supportOnly, pushEnabled, refreshUserProfile };
 
   const [tapped, setTapped] = useState<{ target: NotificationTarget; at: number } | null>(null);
   const [promptOpen, setPromptOpen] = useState(false);
@@ -87,11 +88,14 @@ export function PushHost({ ready }: { ready: boolean }) {
     () =>
       push.onReceived((message) => {
         // Nothing about the account is said on the log-in screen or on the lock
-        if (!latest.current.isAuthenticated) return;
+        const { isAuthenticated: full, supportOnly: support } = latest.current;
+        const target = support ? supportOnlyTarget(pushTarget(message)) : pushTarget(message);
+        if (!full && !support) return;
+        // Signed in to support only, nothing but an answer to a request is said
+        if (support && target === null) return;
         refresh(message.event);
         if (isLocked()) return;
         const text = foregroundText(message);
-        const target = pushTarget(message);
         if (text) showToast(text, target ? { onPress: () => router.push(target) } : {});
       }),
     [refresh, router],
@@ -109,10 +113,11 @@ export function PushHost({ ready }: { ready: boolean }) {
 
   // A tap waits here through the launch screen, the log-in and the lock
   useEffect(() => {
-    if (!tapped || !ready || !isAuthenticated || locked || root === 'auth') return;
+    if (!tapped || !ready || !(isAuthenticated || supportOnly) || locked || root === 'auth') return;
     setTapped(null);
-    if (Date.now() - tapped.at < TAP_LIFETIME_MS) router.push(tapped.target);
-  }, [tapped, ready, isAuthenticated, locked, root, router]);
+    const target = supportOnly ? supportOnlyTarget(tapped.target) : tapped.target;
+    if (target && Date.now() - tapped.at < TAP_LIFETIME_MS) router.push(target);
+  }, [tapped, ready, isAuthenticated, supportOnly, locked, root, router]);
 
   // The one time the app brings it up by itself: back on a tab after moving money
   useEffect(() => {

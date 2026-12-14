@@ -59,6 +59,8 @@ export interface DetailModel {
   /** "14 Dec 2026, 2:12 PM GMT+1". */
   time: string | null;
   sections: DetailSection[];
+  /** Money taken back after the transaction, and why. Not on the receipt, which is about the transaction itself. */
+  takenBack: { amount: string; why: string } | null;
   steps: TradeStep[];
   reference: string;
   /** A way to the transaction on a block explorer. */
@@ -114,7 +116,12 @@ function moneyAmountRows(tx: MoneyTx): DetailRow[] {
 }
 
 function moneyDetail(tx: MoneyTx, time: TimeOptions): Omit<DetailModel, 'receipt'> {
-  const status = moneyStatusView(tx.status, tx.type);
+  const said = moneyStatusView(tx.status, tx.type);
+  // Taken back in part it still says "failed", but the bank did pay it: "try again" would send the money twice
+  const status: StatusView =
+    tx.takenBack !== null && said.tone === 'danger'
+      ? { ...said, meaning: 'This withdrawal failed at first and we returned the money. The bank has paid it since.', next: "You don't need to send it again." }
+      : said;
   return {
     kindLabel: MONEY_TYPE_LABEL[tx.type] ?? 'Transaction',
     title: tx.title,
@@ -134,6 +141,13 @@ function moneyDetail(tx: MoneyTx, time: TimeOptions): Omit<DetailModel, 'receipt
         ],
       },
     ],
+    takenBack:
+      tx.takenBack === null
+        ? null
+        : {
+            amount: formatFiat(tx.takenBack, tx.symbol),
+            why: 'The bank paid this withdrawal after we had returned the money to your wallet, so we took this amount back.',
+          },
     steps: [],
     reference: tx.reference,
     explorer: null,
@@ -197,6 +211,7 @@ function cryptoDetail(tx: CryptoTx, time: TimeOptions): Omit<DetailModel, 'recei
       { header: 'Network', rows: networkRows },
       { header: 'Details', rows: detailRows },
     ],
+    takenBack: null,
     steps: [],
     reference: tx.reference,
     explorer,
@@ -256,6 +271,7 @@ function tradeDetail(tx: TradeTx, time: TimeOptions): Omit<DetailModel, 'receipt
         rows: [{ label: 'Date and time', value: dateTimeWithZone(tx.createdAt, time) }, referenceRow(tx.reference)],
       },
     ],
+    takenBack: null,
     steps: tradeSteps(tx),
     reference: tx.reference,
     explorer: null,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { foregroundText, pushTarget, readPush, staleQueries } from './pushMessage.ts';
+import { describeNotification } from './notificationModel.ts';
+import { foregroundText, pushTarget, readPush, staleQueries, supportOnlyTarget } from './pushMessage.ts';
 
 // Run: node --experimental-strip-types --import ./components/transaction/register-ts-imports.mjs --test components/notifications/pushMessage.test.ts
 
@@ -77,4 +78,21 @@ test('a support reply refreshes the requests and the notice, and nothing about m
     ['api', 'get-notification'],
     ['api', 'support'],
   ]);
+});
+
+test('money taken back opens the money transactions and refreshes them', () => {
+  const message = raw({ event: 'withdraw.recovered', reference: 'WD-1', amount: '5000.00', currency: 'NGN' });
+  assert.deepEqual(pushTarget(message), { pathname: '/transaction/transactions', params: { category: 'fiat' } });
+  assert.equal(describeNotification({ event: 'withdraw.recovered' }).kind, 'moneyOut');
+  assert.ok(staleQueries(message.event).some((key) => key.includes('pay-transactions')));
+  assert.equal(foregroundText(message), 'Your deposit was credited.');
+});
+
+test('signed in to support only, a tap opens a request or nothing', () => {
+  const id = '3f1c2b8e-5a6d-4c7e-9b01-2d3e4f5a6b01';
+  const reply = pushTarget(raw({ event: 'support.replied', ticketId: id }));
+  assert.deepEqual(supportOnlyTarget(reply), { pathname: '/support/request', params: { id } });
+  for (const event of ['deposit.credited', 'withdraw.recovered', 'crypto.sell.completed']) assert.equal(supportOnlyTarget(pushTarget(raw({ event }))), null);
+  assert.equal(supportOnlyTarget({ pathname: '/kyc-verification/verification' }), null);
+  assert.equal(supportOnlyTarget(pushTarget(raw({ event: 'support.replied', ticketId: '../settings' }))), null);
 });

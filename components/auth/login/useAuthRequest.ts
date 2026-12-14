@@ -5,6 +5,8 @@ import { readAuthFailure, type AuthFailure } from './authText';
 export interface AuthReply {
   success: boolean;
   message?: string;
+  /** The server's own name for a refusal. */
+  code?: string;
   data?: unknown;
 }
 

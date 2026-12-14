@@ -4,6 +4,7 @@ import createContextHook from "@nkzw/create-context-hook";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { api } from "@/services/api";
+import { loadsPublicData } from "@/utils/authGate";
 import { CryptoWalletAsset } from "@/types/crypto";
 import { FiatCurrenciesInfo, UserOverview } from "@/types/general";
 
@@ -13,7 +14,8 @@ const OVERVIEW_REFRESH_MS = 60 * 1000; // 1 minute
 
 export const [ApiProvider, useApi] = createContextHook(() => {
   const { currency, syncCurrencyRate } = useTheme();
-  const { getToken, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { getToken, isAuthenticated, isLoading: authLoading, session } = useAuth();
+  const publicData = loadsPublicData(session);
   // Crypto
 
   const getWalletAssets = useCallback(
@@ -32,6 +34,7 @@ export const [ApiProvider, useApi] = createContextHook(() => {
       const res = await api.market.getTickers();
       return res?.data || [];
     },
+    enabled: publicData,
     refetchInterval: 5 * 60 * 1000, // 5 min
     staleTime: 5 * 60 * 1000, // 5 min
   });
@@ -48,6 +51,7 @@ export const [ApiProvider, useApi] = createContextHook(() => {
       const res = await api.platform.getFiatCurrencies();
       return res?.data ?? [];
     },
+    enabled: publicData,
     staleTime: 10 * 60 * 1000,
   });
 

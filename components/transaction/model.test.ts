@@ -332,3 +332,36 @@ test('a completed sale has a receipt and says what it sold and what it got', () 
   assert.ok(detail.receipt);
   assert.equal(detail.amount, '-3.25 USDT');
 });
+
+test('money taken back is shown only on a withdrawal, and only above zero', () => {
+  const takenBack = (over: Record<string, unknown>) => parseMoneyTx(moneyItem(over))?.takenBack;
+  assert.equal(takenBack({ recoveredAmount: '5050.00' }), '5050.00');
+  assert.equal(takenBack({ recoveredAmount: '0.01' }), '0.01');
+  for (const recoveredAmount of [undefined, null, '', '0.00', '0', '-5.00', 'abc', '1e3', {}]) {
+    const tx = parseMoneyTx(moneyItem({ recoveredAmount }));
+    assert.ok(tx, 'an old server or an odd value never loses the row');
+    assert.equal(tx.takenBack, null, String(recoveredAmount));
+    assert.equal(buildDetail(tx, lagos).takenBack, null);
+    assert.doesNotMatch(toRowModel(tx, lagos).time, /Taken back/);
+  }
+  assert.equal(takenBack({ type: 'DEPOSIT', recoveredAmount: '5.00' }), null);
+});
+
+test('a withdrawal taken back says how much and why, and never to send it again', () => {
+  const part = parseMoneyTx(moneyItem({ status: 'FAILED', statusLabel: 'Failed', recoveredAmount: '1234.50' }));
+  assert.ok(part);
+  const detail = buildDetail(part, lagos);
+  assert.equal(detail.takenBack?.amount, '₦1,234.50');
+  assert.match(detail.takenBack?.why ?? '', /bank paid this withdrawal after we had returned the money/);
+  assert.equal(detail.status.label, 'Failed');
+  assert.doesNotMatch(`${detail.status.meaning} ${detail.status.next}`, /try again/i);
+  assert.equal(toRowModel(part, lagos).time, '02:12 PM · Taken back ₦1,234.50');
+
+  const all = parseMoneyTx(moneyItem({ recoveredAmount: '5050.00' }));
+  assert.ok(all);
+  const whole = buildDetail(all, lagos);
+  assert.equal(whole.status.label, 'Completed');
+  // The receipt is about the payment, which cost the customer once
+  assert.ok(whole.receipt);
+  assert.ok(!whole.receipt.rows.some((row) => row.label === 'Taken back'));
+});

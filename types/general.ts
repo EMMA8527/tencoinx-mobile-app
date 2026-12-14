@@ -164,6 +164,9 @@ export const STORAGE_KEYS = {
   /** When the customer last touched the app. Missing means the next launch opens locked. */
   LAST_INPUT_AT: "tcx_last_activity_at",
 
+  /** The support-only sign-in (D-039), whole and by itself. Never a full session's token, and never in TOKEN's place. */
+  SUPPORT_SESSION: "tcx_support_session",
+
   // User
   USER: "tcx_user",
   USER_ID: "tcx_user_id",

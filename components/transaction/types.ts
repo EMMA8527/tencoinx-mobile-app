@@ -41,6 +41,11 @@ export interface MoneyTx {
   /** ISO 8601, UTC. */
   createdAt: string;
   hasReceipt: boolean;
+  /**
+   * Of a withdrawal we had returned and the bank then paid: what was taken back from the wallet, 2 decimals (B318). Null
+   * on every other row, and from a server that does not send it.
+   */
+  takenBack: string | null;
 }
 
 export interface CryptoTx {

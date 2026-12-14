@@ -12,6 +12,8 @@ const PUSH_EVENTS = [
   'withdraw.initiated',
   'withdraw.completed',
   'withdraw.failed',
+  // The bank paid a withdrawal after we had returned the money, so the amount was taken back (B318)
+  'withdraw.recovered',
   'send.completed',
   'receive.completed',
   'crypto.deposit.credited',
@@ -83,6 +85,13 @@ export function readPush({ id, title, body, sources }: RawPush): PushMessage {
 /** The screen a tap opens, or null: the app just opens where it was. */
 export function pushTarget({ event, ticketId }: Pick<PushMessage, 'event' | 'ticketId'>): NotificationTarget | null {
   return event === null ? null : describeNotification({ event, ticketId }).target;
+}
+
+/**
+ * Where a tap leads in a support-only sign-in: to a request, or nowhere. Its other screens are closed to that session.
+ */
+export function supportOnlyTarget(target: NotificationTarget | null): NotificationTarget | null {
+  return target?.pathname === '/support/request' ? target : null;
 }
 
 /**

@@ -1,6 +1,8 @@
 import { API_BASE_URL } from "@/constants/api";
 import { ApiError, isSessionRefusal, refusalText, SessionEndedError } from "./apiError";
 import type { DeviceToken } from "./pushRegistrar";
+import { isSupportRoute } from "./supportRoutes";
+import type { SupportCredential } from "./supportSession";
 import { auth, bank, crypto as cryptoPaths, kyc, market as marketPaths, pay, platform, profile, support, user } from "./path";
 import {
   AuthLoginResponse,
@@ -46,6 +48,16 @@ export function onSessionRefused(listener: SessionRefusedListener): () => void {
   };
 }
 
+/** A full session's token, or a support-only sign-in. Only the requests open to both take this. */
+export type SupportCaller = string | SupportCredential;
+
+let supportOnly = false;
+
+/** While on, the app is signed in to support only: any request the server would refuse is stopped here, unsent. */
+export function limitToSupport(on: boolean): void {
+  supportOnly = on;
+}
+
 function unwrapApiResponse<T>(body: ApiResponse<T> | T): T {
   if (
     body &&
@@ -73,14 +85,18 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
 
 async function request<T>(
   path: string,
-  options: RequestInit & { token?: string } = {},
+  options: RequestInit & { token?: SupportCaller } = {},
 ): Promise<T> {
   const { token, ...fetchOptions } = options;
+  const method = (fetchOptions.method || "GET").toUpperCase();
+  if ((supportOnly || typeof token === "object") && !isSupportRoute(method, path)) {
+    throw new ApiError("You can only use support right now.", 403, "SUPPORT_SESSION_ONLY");
+  }
   // The caller's token first: during an unlock the stored one can still be the old session's
-  const authToken = token ?? (await secureStorage.getItem(STORAGE_KEYS.TOKEN));
+  const authToken =
+    typeof token === "object" ? token.token : (token ?? (await secureStorage.getItem(STORAGE_KEYS.TOKEN)));
 
   const url = `${API_BASE_URL}${path}`;
-  const method = (fetchOptions.method || "GET").toUpperCase();
   if (typeof __DEV__ !== "undefined" && __DEV__) {
     console.log(`[API] ${method} ${url}`);
   }
@@ -174,7 +190,7 @@ export const api = {
         body: JSON.stringify(data),
       }),
 
-    logout: (token: string) =>
+    logout: (token: SupportCaller) =>
       request<StatusResponse>(user.logout, {
         method: "POST",
         token,
@@ -210,10 +226,11 @@ export const api = {
   },
 
   auth: {
-    login: (email: string, password: string) =>
+    /** `supportOnly`: a restricted customer asks for support alone (D-039). Sent in this step and in the code step. */
+    login: (email: string, password: string, supportOnly = false) =>
       request<StatusResponse & AuthLoginResponse>(auth.login, {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, ...(supportOnly ? { supportOnly } : {}) }),
       }),
 
     loginWithPin: (userId: string, pin: string) =>
@@ -234,6 +251,13 @@ export const api = {
       request<StatusResponse & AuthVerifyResponse>(auth.verifyLogin, {
         method: "POST",
         body: JSON.stringify({ userId, code }),
+      }),
+
+    /** The code step of a support-only sign-in. Read the body with `readSupportSignIn`. */
+    verifySupportLogin: (userId: string, code: string) =>
+      request<unknown>(auth.verifyLogin, {
+        method: "POST",
+        body: JSON.stringify({ userId, code, supportOnly: true }),
       }),
 
     forgotPassword: (email: string) =>
@@ -673,7 +697,7 @@ export const api = {
 
   support: {
     /** The customer's requests, latest first. Read the body with `parseTicketList`. */
-    list: (token: string, params: { cursor?: string; limit?: number } = {}) => {
+    list: (token: SupportCaller, params: { cursor?: string; limit?: number } = {}) => {
       const query = new URLSearchParams();
       if (params.cursor) query.set("cursor", params.cursor);
       if (params.limit) query.set("limit", String(params.limit));
@@ -682,10 +706,10 @@ export const api = {
     },
 
     /** How many requests have an answer not read yet. Read the body with `parseUnreadCount`. */
-    unread: (token: string) => request<unknown>(support.unread, { token }),
+    unread: (token: SupportCaller) => request<unknown>(support.unread, { token }),
 
     /** One request with a page of its messages, oldest first. Reading it marks it read. Read the body with `parseConversationPage`. */
-    get: (token: string, id: string, params: { cursor?: string; limit?: number } = {}) => {
+    get: (token: SupportCaller, id: string, params: { cursor?: string; limit?: number } = {}) => {
       const query = new URLSearchParams();
       if (params.cursor) query.set("cursor", params.cursor);
       if (params.limit) query.set("limit", String(params.limit));
@@ -695,7 +719,7 @@ export const api = {
 
     /** Asks for help. The same key again answers with the request the first try made. */
     open: (
-      token: string,
+      token: SupportCaller,
       idempotencyKey: string,
       body: { category: string; subject: string; message: string; transaction?: { kind: string; id: string } },
     ) =>
@@ -707,7 +731,7 @@ export const api = {
       }),
 
     /** Writes in a request. The same key again answers with the message the first try wrote. Read the body with `parseWrittenMessage`. */
-    write: (token: string, id: string, idempotencyKey: string, message: string) =>
+    write: (token: SupportCaller, id: string, idempotencyKey: string, message: string) =>
       request<unknown>(`${support.tickets}/${encodeURIComponent(id)}/messages`, {
         method: "POST",
         token,
@@ -716,7 +740,7 @@ export const api = {
       }),
 
     /** Closes a request for good. Closing a closed one is no error. */
-    close: (token: string, id: string) =>
+    close: (token: SupportCaller, id: string) =>
       request<unknown>(`${support.tickets}/${encodeURIComponent(id)}/close`, { method: "POST", token }),
   },
 

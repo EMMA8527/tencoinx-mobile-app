@@ -68,6 +68,14 @@ export class UnreadableAnswerError extends Error {
 
 const MONEY_CREDIT_TYPES: readonly string[] = ['DEPOSIT', 'RECEIVE'];
 
+const ABOVE_ZERO = /^(?=.*[1-9])\d+(\.\d+)?$/;
+
+/** `recoveredAmount`, "0.00" on almost every row. Only a plain amount above zero on a withdrawal says anything. */
+function takenBack(record: JsonRecord, type: string): string | null {
+  const value = decimal(record, 'recoveredAmount');
+  return type === 'WITHDRAW' && value !== null && ABOVE_ZERO.test(value) ? value : null;
+}
+
 /** One fiat wallet row, or null when it lacks what it needs. */
 export function parseMoneyTx(raw: unknown): MoneyTx | null {
   if (!isRecord(raw)) return null;
@@ -98,6 +106,7 @@ export function parseMoneyTx(raw: unknown): MoneyTx | null {
     symbol: text(raw, 'symbol') ?? '',
     createdAt: created,
     hasReceipt: raw.hasReceipt === true,
+    takenBack: takenBack(raw, type.toUpperCase()),
   };
 }
 

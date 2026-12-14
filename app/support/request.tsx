@@ -76,7 +76,7 @@ function Conversation({ id, goBack }: { id: string; goBack: () => void }) {
   const reduceMotion = useReduceMotion();
   const keyboardOpen = useKeyboardOpen();
 
-  const { userId } = useSupportSession();
+  const { userId, supportOnly } = useSupportSession();
   const { conversation, error, refetch } = useConversation(id);
   const offline = useOffline(error);
   const cache = useSupportCache();
@@ -227,7 +227,8 @@ function Conversation({ id, goBack }: { id: string; goBack: () => void }) {
                 icon={Receipt}
                 title="About this transaction"
                 subtitle={`${TRANSACTION_KIND_LABEL[transaction.kind]}, ${transaction.reference}`}
-                onPress={() => openTransaction(transaction)}
+                // Shown, but closed to somebody who is signed in to support only
+                onPress={supportOnly ? undefined : () => openTransaction(transaction)}
                 testID="request-transaction"
               />
             </ListGroup>
