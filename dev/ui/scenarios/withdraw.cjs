@@ -64,6 +64,7 @@ module.exports = {
     { name: 'review-dark', route: withdraw, act: review },
     { name: 'review-light', route: withdraw, dark: false, act: review },
     { name: 'pin-wrong', route: withdraw, api: { 'POST /pay/withdraw': refused('Incorrect transaction PIN', 400) }, act: send },
+    { name: 'result-hold', route: withdraw, api: { 'POST /pay/withdraw': refused('Withdrawals are locked after a PIN reset. Please try again in 12 hours.', 403) }, act: send },
     { name: 'result-sent', route: withdraw, act: send },
     { name: 'result-checking', route: withdraw, api: { 'POST /pay/withdraw': refused('Something went wrong. Please try again.', 500) }, act: send },
     { name: 'result-confirm-again', route: withdraw, api: { 'POST /pay/withdraw': refused('Something went wrong. Please try again.', 500) }, act: async (page) => { await send(page); await page.getByTestId('withdraw-checking-secondary').click(); await page.waitForTimeout(900); } },

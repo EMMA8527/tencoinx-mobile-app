@@ -1,10 +1,10 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { AppState } from "react-native";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import secureStorage from "@/utils/secureStorage";
 import createContextHook from "@nkzw/create-context-hook";
-import { endsSession } from "@/services/apiError";
-import { api, recordSessionActivity, refreshAuthSession, SESSION_IDLE_TIMEOUT_MS } from "@/services/api";
-import { authenticateWithBiometrics } from "@/utils/biometric";
+import { SessionEndedError } from "@/services/apiError";
+import { appLock, isLocked } from "@/services/lockDevice";
+import { pushDevice } from "@/services/pushDevice";
+import { api, onSessionRefused } from "@/services/api";
 import {
   VipTier,
   getVipTierByVolume,
@@ -12,21 +12,38 @@ import {
   VIP_TIERS,
 } from "@/constants/vip-tiers";
 import { AppUser, MeResponse, STORAGE_KEYS } from "@/types/general";
-import { hasSessionExpired, normalizeUser, normalizeVerificationStatus } from "@/utils";
+import { normalizeUser, normalizeVerificationStatus } from "@/utils";
 import { UserLocation, VerificationData } from "@/types/context.types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-async function hasRecentStoredActivity(): Promise<boolean> {
-  const lastActivityAt = await secureStorage.getItem(
-    STORAGE_KEYS.LAST_ACTIVITY_AT,
-  );
-  if (!lastActivityAt) return false;
+/** What older versions kept on the phone and nothing reads any more: the PIN, a refresh token and an expiry time. */
+const LEFTOVERS = ["tcx_pin", "tcx_refresh_token", "tcx_token_exp_at"] as const;
+const CLEAN_UP = "1";
 
-  const timestamp = Number(lastActivityAt);
-  return (
-    Number.isFinite(timestamp) &&
-    Date.now() - timestamp <= SESSION_IDLE_TIMEOUT_MS
-  );
+/** Once per phone. Runs again if it was cut short. */
+async function removeLeftovers(): Promise<void> {
+  if ((await secureStorage.getItem(STORAGE_KEYS.CLEANED_UP)) === CLEAN_UP) return;
+  await Promise.all(LEFTOVERS.map((key) => secureStorage.removeItem(key)));
+  await secureStorage.setItem(STORAGE_KEYS.CLEANED_UP, CLEAN_UP);
+}
+
+/** An unlock with the phone's biometrics waits this long for the server to say the session is still good. */
+const SESSION_CHECK_MS = 4000;
+
+type SessionCheck = { state: "alive"; profile: MeResponse } | { state: "ended" } | { state: "unknown" };
+
+/** Asks the server whether a session still works. Never rejects: no answer in time is `unknown`. */
+function checkSession(token: string): Promise<SessionCheck> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve({ state: "unknown" }), SESSION_CHECK_MS);
+    api.user
+      .me(token)
+      .then(
+        (profile) => resolve({ state: "alive", profile }),
+        (error: unknown) => resolve({ state: error instanceof SessionEndedError ? "ended" : "unknown" }),
+      )
+      .finally(() => clearTimeout(timer));
+  });
 }
 
 export const [AuthProvider, useAuth] = createContextHook(() => {
@@ -38,7 +55,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   /** The app opened with a saved session but could not reach the server to load the account. The session is kept. */
   const [launchFailed, setLaunchFailed] = useState<boolean>(false);
   const [launchAttempt, setLaunchAttempt] = useState<number>(0);
-  /** The session ended by itself, so the log-in screen says why. */
+  /** The server had ended the session by the time the app opened, so the log-in screen says why. */
   const [sessionExpired, setSessionExpired] = useState<boolean>(false);
   const [hasLoggedInBefore, setHasLoggedInBefore] = useState<boolean>(false);
   const [userLocation, setUserLocationState] = useState<UserLocation>();
@@ -51,6 +68,10 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   const [hasAcceptedCardTerms, setHasAcceptedCardTermsState] =
     useState<boolean>(false);
   const [logoutLoading, setLogoutLoading] = useState<boolean>(false);
+  /** Goes up with every new session. An unlock keeps the one there is. */
+  const [sessionCount, setSessionCount] = useState<number>(0);
+  /** The session in use, known at once while storage is still writing. Null while signed out or launching. */
+  const currentToken = useRef<string | null>(null);
 
   // Live verification state purely derived from active userProfile (not cached)
   const verification: VerificationData = useMemo(() => {
@@ -61,67 +82,60 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     };
   }, [userProfile]);
 
-  const persistAuth = useCallback(
-    async (
-      token: string,
-      expiresAt: string,
-      userData: AppUser,
-      refreshToken?: string,
-    ) => {
-      const writes: Promise<void>[] = [
+  const startSession = useCallback(
+    async (token: string, userData: AppUser) => {
+      currentToken.current = token;
+      await Promise.all([
         secureStorage.setItem(STORAGE_KEYS.TOKEN, token),
-        secureStorage.setItem(STORAGE_KEYS.EXP_AT, expiresAt),
         secureStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(userData)),
         secureStorage.setItem(STORAGE_KEYS.LAST_EMAIL, userData.email),
         secureStorage.setItem(STORAGE_KEYS.USER_ID, userData.id),
-        secureStorage.setItem(
-          STORAGE_KEYS.LAST_ACTIVITY_AT,
-          String(Date.now()),
-        ),
-      ];
-
-      if (refreshToken) {
-        writes.push(
-          secureStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, refreshToken),
-        );
-      } else {
-        writes.push(secureStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN));
-      }
-
-      await Promise.all(writes);
+      ]);
       setUser(userData);
       setIsAuthenticated(true);
       setSessionExpired(false);
       setHasLoggedInBefore(true);
+      setSessionCount((count) => count + 1);
+      // A PIN given on the lock of a cold start finishes the launch as well
+      setLaunchFailed(false);
+      setIsLoading(false);
+      appLock.open();
     },
     [],
   );
 
   const clearAuthSession = useCallback(async () => {
+    currentToken.current = null;
     setIsAuthenticated(false);
     setUser(null);
     setUserProfile(null);
+    setLaunchFailed(false);
+    setIsLoading(false);
 
     // The next person to log in on this phone must not see cached balances
     queryClient.clear();
 
     await Promise.all([
       secureStorage.removeItem(STORAGE_KEYS.TOKEN),
-      secureStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN),
-      secureStorage.removeItem(STORAGE_KEYS.EXP_AT),
-      secureStorage.removeItem(STORAGE_KEYS.LAST_ACTIVITY_AT),
+      secureStorage.removeItem(STORAGE_KEYS.LAST_INPUT_AT),
       secureStorage.removeItem(STORAGE_KEYS.USER),
       secureStorage.removeItem(STORAGE_KEYS.VERIFICATION),
     ]);
   }, [queryClient]);
 
   const clearLocalAppData = useCallback(async () => {
-    await secureStorage.clear();
+    const token = currentToken.current ?? (await secureStorage.getItem(STORAGE_KEYS.TOKEN));
+    currentToken.current = null;
+    await pushDevice.forget(() => secureStorage.clear());
     queryClient.clear();
+    // Not awaited: forgetting never waits for the server. A session that already ended is refused, which is fine
+    if (token) void api.user.logout(token).catch(() => undefined);
 
     setIsAuthenticated(false);
     setUser(null);
     setUserProfile(null);
+    setLaunchFailed(false);
+    setIsLoading(false);
     setHasLoggedInBefore(false);
     setUserLocationState(undefined);
     setVipTierState(VIP_TIERS[0]);
@@ -131,24 +145,14 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     setHasAcceptedCardTermsState(false);
   }, [queryClient]);
 
-  const isUserActivateInThisDevice = useCallback(async () => {
-    try {
-      const user_id = await secureStorage.getItem(STORAGE_KEYS.USER_ID);
-      return user_id || false;
-    } catch (err) {
-      return false;
-    }
-  }, []);
-
   useEffect(() => {
     const loadAuth = async () => {
-      // Older versions kept the transaction PIN on the phone
-      void secureStorage.removeItem(STORAGE_KEYS.PIN);
+      void removeLeftovers();
       let settled = true;
       try {
         const [
           token,
-          exp_at,
+          lastInputAt,
           storedUser,
           storedLocation,
           storedVip,
@@ -158,7 +162,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
           userId,
         ] = await Promise.all([
           secureStorage.getItem(STORAGE_KEYS.TOKEN),
-          secureStorage.getItem(STORAGE_KEYS.EXP_AT),
+          secureStorage.getItem(STORAGE_KEYS.LAST_INPUT_AT),
           secureStorage.getItem(STORAGE_KEYS.USER),
           secureStorage.getItem(STORAGE_KEYS.LOCATION),
           secureStorage.getItem(STORAGE_KEYS.VIP_LEVEL),
@@ -205,36 +209,24 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         }
 
         if (token && storedUser) {
-          let activeToken = token;
+          setUser(normalizeUser(JSON.parse(storedUser)));
 
-          if (hasSessionExpired(exp_at)) {
-            if (!(await hasRecentStoredActivity())) {
-              setSessionExpired(true);
-              await clearAuthSession();
-              return;
-            }
-
-            const refreshedSession = await refreshAuthSession();
-            if (!refreshedSession) {
-              setSessionExpired(true);
-              await clearAuthSession();
-              return;
-            }
-
-            activeToken = refreshedSession.accessToken;
+          // Away too long: the account is loaded once the customer has opened the lock (`unlockWithPin`, `unlock`)
+          appLock.restore(lastInputAt);
+          if (isLocked()) {
+            settled = false;
+            return;
           }
 
-          const parsedUser = normalizeUser(JSON.parse(storedUser));
-          setUser(parsedUser);
-
-          const freshUser = await api.user.me(activeToken);
+          const freshUser = await api.user.me(token);
+          currentToken.current = token;
           setUserProfile(freshUser);
           setIsAuthenticated(true);
         } else {
           await clearAuthSession();
         }
       } catch (e) {
-        if (endsSession(e)) {
+        if (e instanceof SessionEndedError) {
           setSessionExpired(true);
           await clearAuthSession();
         } else {
@@ -253,6 +245,34 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     setLaunchFailed(false);
     setLaunchAttempt((attempt) => attempt + 1);
   }, []);
+
+  // A refusal for a session that is no longer in use (logged out, or replaced by an unlock) says nothing about this one
+  useEffect(
+    () =>
+      onSessionRefused((token) => {
+        if (token === currentToken.current) appLock.endSession();
+      }),
+    [],
+  );
+
+  const getToken = useCallback(
+    (): Promise<string | null> => secureStorage.getItem(STORAGE_KEYS.TOKEN),
+    [],
+  );
+
+  const refreshUserProfile = useCallback(async () => {
+    try {
+      const activeToken = await getToken();
+      if (!activeToken) return null;
+      const freshUser = await api.user.me(activeToken);
+      // Logged out while this was on its way: the profile must not come back
+      if (currentToken.current !== null) setUserProfile(freshUser);
+      return freshUser;
+    } catch (err) {
+      console.log("[Auth] refreshUserProfile failed:", err);
+      return null;
+    }
+  }, [getToken]);
 
   const login = useCallback(
     async (
@@ -307,25 +327,17 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
           success = false,
           user: userData,
           accessToken,
-          expiresAt,
-          refreshToken,
         } = await api.auth.loginWithPin(userId, pin);
 
-        if (!accessToken || !expiresAt) {
+        if (!accessToken) {
           throw new Error("Login response is missing token data.");
         }
 
-        // calling userProfile before loading app
-        const freshUser = await api.user.me(accessToken);
-        setUserProfile(freshUser);
-
-        // saving token and userData
-        await persistAuth(
-          accessToken,
-          expiresAt,
-          normalizeUser(userData),
-          refreshToken,
-        );
+        // The app needs the profile before it opens. Behind the lock of a running app it is already there, so the
+        // customer does not wait for the newer one.
+        if (userProfile === null) setUserProfile(await api.user.me(accessToken));
+        await startSession(accessToken, normalizeUser(userData));
+        if (userProfile !== null) void refreshUserProfile();
 
         return { success, data: userData };
       } catch (err: any) {
@@ -333,37 +345,69 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         return { success: false, message: err?.message };
       }
     },
-    [persistAuth],
+    [refreshUserProfile, startSession, userProfile],
   );
 
-  const loginWithBiometric = useCallback(async (): Promise<boolean> => {
-    const [token, expAt] = await Promise.all([
-      secureStorage.getItem(STORAGE_KEYS.TOKEN),
-      secureStorage.getItem(STORAGE_KEYS.EXP_AT),
-    ]);
-    const storedUser = await secureStorage.getItem(STORAGE_KEYS.USER);
-    if (!token || !storedUser) return false;
-    const ok = await authenticateWithBiometrics("Sign in to TENCOINX");
-    if (!ok) return false;
-
-    try {
-      await recordSessionActivity();
-      const activeToken = hasSessionExpired(expAt)
-        ? (await refreshAuthSession())?.accessToken
-        : token;
-
-      if (!activeToken) return false;
-
-      const freshUser = await api.user.me(activeToken);
-      setUser(normalizeUser(JSON.parse(storedUser)));
-      setUserProfile(freshUser);
-      setIsAuthenticated(true);
-      return true;
-    } catch (err) {
-      console.log("[Auth] biometric profile refresh failed,", err);
-      return false;
-    }
+  /** Opens the lock on the session the phone already has. Also finishes a launch that began behind the lock. */
+  const resumeSession = useCallback((token: string, profile: MeResponse) => {
+    currentToken.current = token;
+    setUserProfile(profile);
+    setIsAuthenticated(true);
+    setIsLoading(false);
+    appLock.open();
   }, []);
+
+  /**
+   * The PIN on the lock. It opens the session that is still running; when the server has ended that one, the same PIN logs
+   * in again, so the customer types it once.
+   */
+  const unlockWithPin = useCallback(
+    async (pin: string): Promise<{ success: boolean; message?: string }> => {
+      const token = await secureStorage.getItem(STORAGE_KEYS.TOKEN);
+      const before = appLock.getState();
+      const ended = before.status === "locked" && before.sessionEnded;
+      if (!token || ended) return loginWithPin(pin);
+      try {
+        await api.auth.unlock(token, pin);
+        // Behind the lock of a running app the profile is already there; a newer one follows
+        const profile = userProfile ?? (await api.user.me(token));
+        // Logged out meanwhile: there is nothing left to open
+        if (appLock.getState().status !== "locked") return { success: true };
+        resumeSession(token, profile);
+        if (userProfile !== null) void refreshUserProfile();
+        return { success: true };
+      } catch (err) {
+        if (err instanceof SessionEndedError) return loginWithPin(pin);
+        return { success: false, message: err instanceof Error ? err.message : undefined };
+      }
+    },
+    [loginWithPin, refreshUserProfile, resumeSession, userProfile],
+  );
+
+  /**
+   * Opens the lock after the phone has confirmed the customer. It cannot start a session: one the server has ended stays
+   * locked and asks for the PIN. With no answer (offline) the app opens, and every request is still the server's to judge.
+   */
+  const unlock = useCallback(async (): Promise<void> => {
+    const token = await secureStorage.getItem(STORAGE_KEYS.TOKEN);
+    const check: SessionCheck = token ? await checkSession(token) : { state: "ended" };
+    const lock = appLock.getState();
+    if (lock.status !== "locked" || lock.sessionEnded) return;
+    if (check.state === "ended" || !token) {
+      appLock.endSession();
+      return;
+    }
+    if (check.state === "alive") {
+      resumeSession(token, check.profile);
+      return;
+    }
+    if (isLoading) {
+      // Launching: load the account again, which offers another try when the server cannot be reached
+      setLaunchFailed(false);
+      setLaunchAttempt((attempt) => attempt + 1);
+    }
+    appLock.open();
+  }, [isLoading, resumeSession]);
 
   const verifyLogin = useCallback(
     async (
@@ -379,25 +423,14 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
           success = false,
           user: userData,
           accessToken,
-          expiresAt,
-          refreshToken,
         } = await api.auth.verifyLogin(userId, code);
 
-        if (!accessToken || !expiresAt) {
+        if (!accessToken) {
           throw new Error("Verification response is missing token data.");
         }
 
-        // calling userProfile before loading app
-        const freshUser = await api.user.me(accessToken);
-        setUserProfile(freshUser);
-
-        // saving token and userData
-        await persistAuth(
-          accessToken,
-          expiresAt,
-          normalizeUser(userData),
-          refreshToken,
-        );
+        setUserProfile(await api.user.me(accessToken));
+        await startSession(accessToken, normalizeUser(userData));
 
         return { success, data: userData };
       } catch (err: any) {
@@ -405,7 +438,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         return { success: false, message: err?.message };
       }
     },
-    [persistAuth],
+    [startSession],
   );
 
   const forgotPassword = useCallback(
@@ -453,71 +486,6 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     },
     [],
   );
-
-  const getToken = useCallback(async (): Promise<string | null> => {
-    await recordSessionActivity();
-
-    const [token, expAt] = await Promise.all([
-      secureStorage.getItem(STORAGE_KEYS.TOKEN),
-      secureStorage.getItem(STORAGE_KEYS.EXP_AT),
-    ]);
-
-    if (token && hasSessionExpired(expAt)) {
-      const refreshedSession = await refreshAuthSession();
-      return refreshedSession?.accessToken ?? token;
-    }
-
-    return token ?? null;
-  }, []);
-
-  const recordActivity = useCallback(() => {
-    void recordSessionActivity();
-  }, []);
-
-  const logoutIfSessionExpired = useCallback(async (): Promise<boolean> => {
-    const [token, expAt] = await Promise.all([
-      secureStorage.getItem(STORAGE_KEYS.TOKEN),
-      secureStorage.getItem(STORAGE_KEYS.EXP_AT),
-    ]);
-
-    if (!token || !hasSessionExpired(expAt)) return false;
-
-    if (await hasRecentStoredActivity()) {
-      try {
-        const refreshedSession = await refreshAuthSession();
-        if (refreshedSession?.accessToken) return false;
-      } catch (err) {
-        // Offline or a server fault: the next check, 30 seconds later, tries again
-        if (!endsSession(err)) return false;
-      }
-    }
-
-    setSessionExpired(true);
-    await clearAuthSession();
-    return true;
-  }, [clearAuthSession]);
-
-  useEffect(() => {
-    if (!isAuthenticated) return;
-
-    const checkExpiry = () => {
-      void logoutIfSessionExpired();
-    };
-
-    checkExpiry();
-
-    const interval = setInterval(checkExpiry, 30000);
-    const subscription = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "active") {
-        checkExpiry();
-      }
-    });
-
-    return () => {
-      clearInterval(interval);
-      subscription.remove();
-    };
-  }, [isAuthenticated, logoutIfSessionExpired]);
 
   const changePassword = useCallback(
     async (data: {
@@ -577,7 +545,8 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       const token = await getToken();
 
       setSessionExpired(false);
-      await clearAuthSession();
+      // Ends this phone's push token as well: the server stops sending only once its log-out request has arrived
+      await pushDevice.forget(clearAuthSession);
 
       await api.user.logout(token!);
     } catch (err) {
@@ -616,19 +585,6 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   const setVerification = useCallback((_data: VerificationData) => {
     // Verification is not cached; it is purely derived from userProfile
   }, []);
-
-  const refreshUserProfile = useCallback(async () => {
-    try {
-      const activeToken = await getToken();
-      if (!activeToken) return null;
-      const freshUser = await api.user.me(activeToken);
-      setUserProfile(freshUser);
-      return freshUser;
-    } catch (err) {
-      console.log("[Auth] refreshUserProfile failed:", err);
-      return null;
-    }
-  }, [getToken]);
 
   const acceptPayTerms = useCallback(() => {
     setHasAcceptedPayTermsState(true);
@@ -672,13 +628,13 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       hasSeenLanguageSelect,
       verification,
       isVerified,
-      isUserActivateInThisDevice,
       clearLocalAppData,
       login,
       loginWithPin,
+      unlockWithPin,
       verifyLogin,
-      loginWithBiometric,
-      recordActivity,
+      unlock,
+      sessionCount,
       forgotPassword,
       resetPassword,
       logoutLoading,
@@ -714,13 +670,13 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       hasSeenLanguageSelect,
       verification,
       isVerified,
-      isUserActivateInThisDevice,
       clearLocalAppData,
       login,
       loginWithPin,
+      unlockWithPin,
       verifyLogin,
-      loginWithBiometric,
-      recordActivity,
+      unlock,
+      sessionCount,
       forgotPassword,
       resetPassword,
       logout,

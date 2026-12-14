@@ -75,6 +75,7 @@ module.exports = {
     { name: 'amount-light', route: '/pay/send-fiat', dark: false, act: withAmount },
     { name: 'amount-too-much-375', route: '/pay/send-fiat', width: 375, act: (page) => withAmount(page, '90000') },
     { name: 'review-dark', route: '/pay/send-fiat', act: toReview },
+    { name: 'pin-hold', route: '/pay/send-fiat', api: { [SEND]: refuse(403, 'Withdrawals are locked after a PIN reset. Please try again in 12 hours.') }, act: pay },
     { name: 'pin-wrong', route: '/pay/send-fiat', api: { [SEND]: refuse(401, 'Incorrect transaction PIN') }, act: pay },
     { name: 'sent-dark', route: '/pay/send-fiat', act: pay },
     { name: 'sent-light', route: '/pay/send-fiat', dark: false, act: pay },

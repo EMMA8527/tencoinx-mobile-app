@@ -72,6 +72,7 @@ module.exports = {
     { name: 'review-light', route, dark: false, act: review },
     { name: 'review-dark-375', route, width: 375, height: 667, act: review },
     { name: 'pin', route, act: pin },
+    { name: 'pin-hold', route, api: { 'POST /crypto/sell': refuse(403, 'Withdrawals are locked after a PIN reset. Please try again in 12 hours.') }, act: send },
     { name: 'pin-wrong', route, api: { 'POST /crypto/sell': refuse(401, 'Incorrect transaction PIN') }, act: async (p) => { await send(p); console.log('kept attempts:', await count(p)); } },
     { name: 'price-moved', route, api: { 'POST /crypto/sell': refuse(409, 'The price moved: this sale would now pay 15,600.00 NGN, below your minimum of 15,708.68 NGN. Get a new quote and try again.') }, act: send },
     { name: 'sale-sending-dark', route, api: { 'POST /crypto/sell': ({ body, count: n }) => { console.log('sent', n, JSON.stringify({ ...body, pin: '(hidden)' })); return sale('SENDING'); } }, act: async (p) => { await send(p); console.log('kept attempts:', await count(p)); } },

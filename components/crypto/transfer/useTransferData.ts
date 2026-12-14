@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useCryptoApi } from '@/contexts/app/CryptoApiContext';
 import { requestOutcome } from '@/components/ui/requestError';
 import { api } from '@/services/api';
+import { needsIdentity } from '@/services/apiError';
 import type { SendDetails } from './sendAttempts';
 import { readDepositWallet, readReceiveCoins, readSendCoins, type DepositWallet } from './transferData';
 import { readSendQuote, type SendQuote } from './transferMath';
@@ -70,13 +71,21 @@ const WALLET_RETRIES = 5;
  * address can never be shown under a network it was not asked for.
  */
 export function useDepositWallet(slug: string | null, enabled: boolean) {
-  const { user } = useAuth();
+  const { user, refreshUserProfile } = useAuth();
   const { getWalletDepositAddress } = useCryptoApi();
   return useQuery({
     queryKey: ['api', 'crypto-deposit-wallet', user?.id ?? null, slug],
     queryFn: async (): Promise<DepositWallet> => {
-      const answer: unknown = await getWalletDepositAddress(slug ?? '');
+      let answer: unknown;
+      try {
+        answer = await getWalletDepositAddress(slug ?? '');
+      } catch (error) {
+        if (needsIdentity(error)) await refreshUserProfile();
+        throw error;
+      }
       const wallet = readDepositWallet(answer);
+      // No address can also mean the identity is not verified: the profile says which, and the screens follow it
+      if (!wallet) await refreshUserProfile();
       if (!wallet) throw new Error("This address isn't ready yet. Try again in a moment.");
       return wallet;
     },

@@ -9,6 +9,7 @@ import { CodeInput } from '@/components/ui/CodeInput';
 import { NoticeCard } from '@/components/ui/NoticeCard';
 import { Text } from '@/components/ui/Text';
 import { AuthScreen } from './AuthScreen';
+import { maskEmail } from './authText';
 import { RequestStatus } from './RequestNotes';
 import { useAuthRequest, type AuthReply } from './useAuthRequest';
 import { useClearSecrets } from './useClearSecrets';
@@ -26,7 +27,9 @@ export interface CodeStepProps {
   canResend: () => boolean;
   onPasswordNeeded: () => void;
   onBack: () => void;
-  onSignedIn: () => void;
+  onSignedIn?: () => void;
+  /** This step opens the lock: nothing in it leads to another screen. */
+  locked: boolean;
 }
 
 /** The second step of a password log-in: the six digits from the email. */
@@ -38,6 +41,7 @@ export function CodeStep({
   onPasswordNeeded,
   onBack,
   onSignedIn,
+  locked,
 }: CodeStepProps) {
   const { verifyLogin } = useAuth();
   const router = useRouter();
@@ -69,7 +73,7 @@ export function CodeStep({
     const reply = await check.run(() => verifyLogin(userId, value));
     if (reply === null) return;
     setCode('');
-    if (reply.success) onSignedIn();
+    if (reply.success) onSignedIn?.();
     // Wrong, used or expired: a new code is offered at once
     else setResendAt(null);
   };
@@ -95,7 +99,7 @@ export function CodeStep({
       title="Check your email"
       body={
         <>
-          Enter the {CODE_LENGTH}-digit code we sent to <Text variant="bodyStrong">{email}</Text>. If it is not in your
+          Enter the {CODE_LENGTH}-digit code we sent to <Text variant="bodyStrong">{locked ? maskEmail(email) : email}</Text>. If it is not in your
           inbox, look in spam.
         </>
       }
@@ -133,12 +137,14 @@ export function CodeStep({
         disabled={waiting || resend.busy}
         testID="login-code-submit"
       />
-      <NoticeCard
-        icon={Smartphone}
-        title="Logging in on a new phone?"
-        body="See what changes, including the wait before withdrawals."
-        onPress={() => router.push('/device-switch')}
-      />
+      {locked ? null : (
+        <NoticeCard
+          icon={Smartphone}
+          title="Logging in on a new phone?"
+          body="See what changes, including the wait before withdrawals."
+          onPress={() => router.push('/device-switch')}
+        />
+      )}
     </AuthScreen>
   );
 }

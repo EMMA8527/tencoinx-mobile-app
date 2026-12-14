@@ -43,24 +43,3 @@ export function normalizeVerificationStatus(status?: string): VerificationStatus
     }
     return "unverified";
 }
-
-function getExpiryTimeMs(expiresAt?: string | null): number | null {
-    if (!expiresAt) return null;
-
-    const trimmed = expiresAt.trim();
-    const numericValue = Number(trimmed);
-
-    if (Number.isFinite(numericValue)) {
-        return numericValue < 1_000_000_000_000
-            ? numericValue * 1000
-            : numericValue;
-    }
-
-    const parsedDate = Date.parse(trimmed);
-    return Number.isNaN(parsedDate) ? null : parsedDate;
-}
-
-export function hasSessionExpired(expiresAt?: string | null): boolean {
-    const expiryTime = getExpiryTimeMs(expiresAt);
-    return expiryTime !== null && expiryTime <= Date.now();
-}

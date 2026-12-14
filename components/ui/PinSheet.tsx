@@ -1,13 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import { Clock } from 'lucide-react-native';
-import {
-  authenticateWithBiometrics,
-  getBiometricCapability,
-  isBiometricEnabled,
-  type BiometricCapability,
-} from '@/utils/biometric';
+import { authenticateWithBiometrics } from '@/utils/biometric';
 import { spacing } from '@/constants/layout';
+import { useEnabledBiometric } from '@/hooks/useEnabledBiometric';
 import { BottomSheet } from './BottomSheet';
 import { Button } from './Button';
 import { NoticeCard } from './NoticeCard';
@@ -191,26 +187,6 @@ export function PinSheet({
       )}
     </BottomSheet>
   );
-}
-
-/** The phone's biometrics when it has them, the person enrolled, and they turned them on in Settings. */
-function useEnabledBiometric(wanted: boolean): BiometricCapability | null {
-  const [capability, setCapability] = useState<BiometricCapability | null>(null);
-  useEffect(() => {
-    if (!wanted) {
-      setCapability(null);
-      return undefined;
-    }
-    let active = true;
-    // Neither helper rejects: both report "not available" on failure
-    void Promise.all([getBiometricCapability(), isBiometricEnabled()]).then(([found, enabled]) => {
-      if (active) setCapability(enabled && found.available && found.enrolled ? found : null);
-    });
-    return () => {
-      active = false;
-    };
-  }, [wanted]);
-  return capability;
 }
 
 const styles = StyleSheet.create({

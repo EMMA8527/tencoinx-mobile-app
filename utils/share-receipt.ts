@@ -1,7 +1,3 @@
-import { Alert } from 'react-native';
-import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
-
 /**
  * Build a rich, professionally styled HTML receipt for a single transaction.
  */
@@ -134,31 +130,6 @@ function statusClass(status: string): string {
   if (s.includes('pend') || s.includes('process')) return 'pending';
   if (s.includes('fail') || s.includes('reject') || s.includes('cancel')) return 'failed';
   return '';
-}
-
-/**
- * Generate PDF and open the native share sheet so the user can pick WhatsApp,
- * Mail, Files, Drive, etc. Returns the local PDF uri.
- */
-export async function shareAsPdf(html: string, fileName: string = 'tencoinx-receipt'): Promise<string | null> {
-  try {
-    const { uri } = await Print.printToFileAsync({ html });
-    const available = await Sharing.isAvailableAsync();
-    if (available) {
-      await Sharing.shareAsync(uri, {
-        UTI: 'com.adobe.pdf',
-        mimeType: 'application/pdf',
-        dialogTitle: fileName,
-      });
-    } else {
-      Alert.alert('PDF Saved', `Saved to: ${uri}`);
-    }
-    return uri;
-  } catch (e) {
-    console.log('shareAsPdf error:', e);
-    Alert.alert('Export Failed', 'Could not generate PDF. Please try again.');
-    return null;
-  }
 }
 
 function escapeHtml(s: string): string {

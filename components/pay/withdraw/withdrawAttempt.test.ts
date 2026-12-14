@@ -32,3 +32,11 @@ test('PIN refusals stay on the PIN pad', () => {
   assert.equal(isPinRefusal('Shipping details are missing'), false);
   assert.equal(isPinRefusal('Amount must be between ₦1,000 and ₦2,000,000'), false);
 });
+
+test('a hold is never a wrong PIN, even when it names the PIN', () => {
+  const hold = 'Withdrawals are locked after a PIN reset. Please try again in 12 hours.';
+  assert.equal(isPinRefusal(hold, 403), false);
+  assert.equal(isPinRefusal('Withdrawals are locked on new devices. Please try again in 5 hours.', 403), false);
+  assert.equal(isPinRefusal('Incorrect transaction PIN', 401), true);
+  assert.equal(isPinRefusal('Too many incorrect PIN attempts. Try again in 15 minutes.', 429), true);
+});

@@ -1,9 +1,10 @@
 import React from 'react';
-import { Modal, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { CheckCircle2, ShieldCheck } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { radii } from '@/constants/layout';
 import { Button } from '@/components/ui/Button';
+import { ModalWindow } from '@/components/ui/ModalWindow';
 import { Text } from '@/components/ui/Text';
 
 export interface VerificationReminderModalProps {
@@ -19,7 +20,7 @@ export function VerificationReminderModal({ visible, onVerify, onDismiss }: Veri
   const { colors } = useTheme();
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onDismiss}>
+    <ModalWindow visible={visible} animationType="fade" transparent onRequestClose={onDismiss}>
       <View style={[styles.overlay, { backgroundColor: colors.overlay }]}>
         <View
           accessibilityViewIsModal
@@ -46,7 +47,7 @@ export function VerificationReminderModal({ visible, onVerify, onDismiss }: Veri
           <Button label="Later" variant="secondary" onPress={onDismiss} />
         </View>
       </View>
-    </Modal>
+    </ModalWindow>
   );
 }
 

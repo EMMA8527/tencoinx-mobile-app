@@ -98,6 +98,11 @@ export const SECURITY_SECTIONS: readonly SecuritySection[] = [
         body: "A phone you've just signed in on can't send, withdraw or sell for its first 12 hours. The first phone on an account isn't held.",
       },
       {
+        icon: KeyRound,
+        title: 'A reset PIN waits too',
+        body: "After you reset a forgotten PIN, you can't send, withdraw or sell for 12 hours. Changing a PIN you know has no wait.",
+      },
+      {
         icon: Clock,
         title: 'Idle sessions end',
         body: "You're signed out after a while without using the app, so a phone left open doesn't stay signed in.",

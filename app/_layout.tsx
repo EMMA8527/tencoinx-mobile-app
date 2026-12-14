@@ -2,14 +2,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as SystemUI from "expo-system-ui";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { LaunchAnimation } from "@/components/LaunchAnimation";
+import { InputWatch } from "@/components/lock/InputWatch";
+import { LockHost } from "@/components/lock/LockHost";
+import { PushHost } from "@/components/notifications/PushHost";
 import { loginRoute } from "@/utils/loginRoute";
+import { Cover } from "@/components/ui/Cover";
 import { ToastHost } from "@/components/ui/Toast";
 import { ThemeProvider, useTheme } from "@/contexts/ThemeContext";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { appLock } from "@/services/lockDevice";
 import { RemoteConfigProvider } from "@/contexts/RemoteConfigContext";
 import { ApiProvider } from "@/contexts/ApiContext";
 import { NotificationProvider } from "@/contexts/NotificationContext";
@@ -31,7 +36,8 @@ const queryClient = new QueryClient();
  *   - Active session restored                      -> stays in (tabs)
  *
  * Every screen needs a session except the ones named in PUBLIC_ROOTS, so a screen added later is protected by default,
- * and a session that ends on any screen leads to login.
+ * and logging out on any screen leads to login. A session the server ended while the app is open shows the lock over the
+ * screen instead (components/lock), so the customer carries on where they were.
  */
 const PUBLIC_ROOTS: ReadonlySet<string> = new Set([
   "auth",
@@ -41,6 +47,9 @@ const PUBLIC_ROOTS: ReadonlySet<string> = new Set([
   "+not-found",
 ]);
 
+/** What the customer chose on the lock before it logged them out. */
+type LeftLockFor = "another-account" | "forgot-password";
+
 function useAuthGate() {
   const { isLoading, isAuthenticated, hasLoggedInBefore, sessionExpired } = useAuth();
   const segments = useSegments();
@@ -49,6 +58,7 @@ function useAuthGate() {
   // overlay keeps the unsettled screen hidden (covers cold start AND hot
   // reload, where the native splash is already gone).
   const [isRouted, setIsRouted] = useState(false);
+  const leftLockFor = useRef<LeftLockFor | null>(null);
 
   useEffect(() => {
     if (isLoading) return;
@@ -61,29 +71,38 @@ function useAuthGate() {
       // Redirect pending — keep the screen covered until we land on
       // login/auth/onboarding so the protected screen never flashes.
       setIsRouted(false);
-      router.replace(loginRoute(hasLoggedInBefore, sessionExpired));
+      // Screens further back in the stack still hold what the last customer typed and saw
+      if (router.canDismiss()) router.dismissAll();
+      router.replace(leftLockFor.current ? "/auth/login" : loginRoute(hasLoggedInBefore, sessionExpired));
     } else if (isAuthenticated && inAuthEntry) {
       setIsRouted(false);
       router.replace("/(tabs)");
     } else {
       // On the correct screen, no redirect pending — reveal the UI.
       setIsRouted(true);
+      if (isAuthenticated) return;
+      // Only now: the lock hides the last customer's screen until it is gone
+      appLock.turnOff();
+      const reason = leftLockFor.current;
+      leftLockFor.current = null;
+      if (reason === "forgot-password") router.push("/auth/forgot-password");
     }
   }, [isLoading, isAuthenticated, hasLoggedInBefore, sessionExpired, segments, router]);
 
-  return isRouted;
+  const noteLeavingLock = useCallback((reason: LeftLockFor) => {
+    leftLockFor.current = reason;
+  }, []);
+
+  return { isRouted, noteLeavingLock };
 }
 
 function RootLayoutNav() {
-  const isRouted = useAuthGate();
+  const { isRouted, noteLeavingLock } = useAuthGate();
   const { colors } = useTheme();
-  const { recordActivity, launchFailed, retryLaunch } = useAuth();
+  const { launchFailed, retryLaunch, logout, clearLocalAppData } = useAuth();
 
   return (
-    <View
-      style={{ flex: 1, backgroundColor: colors.background }}
-      onTouchStart={recordActivity}
-    >
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Stack
         screenOptions={{
           // Every screen draws its own title bar (components/ui/ScreenBar)
@@ -214,7 +233,19 @@ function RootLayoutNav() {
           options={{ title: "Reset Password" }}
         />
       </Stack>
+      <PushHost ready={isRouted} />
       {!isRouted && <LaunchAnimation onRetry={launchFailed ? retryLaunch : undefined} />}
+      <Cover />
+      <LockHost
+        onForgotPassword={() => {
+          noteLeavingLock("forgot-password");
+          void logout();
+        }}
+        onForgetAccount={() => {
+          noteLeavingLock("another-account");
+          return clearLocalAppData();
+        }}
+      />
     </View>
   );
 }
@@ -244,8 +275,10 @@ export default function RootLayout() {
                                 backgroundColor: LAUNCH_BACKGROUND,
                               }}
                             >
-                              <RootLayoutNav />
-                              <ToastHost />
+                              <InputWatch>
+                                <RootLayoutNav />
+                                <ToastHost />
+                              </InputWatch>
                             </SafeAreaProvider>
                           </MarketPrefsProvider>
                       </NotificationProvider>

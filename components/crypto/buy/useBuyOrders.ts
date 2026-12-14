@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/services/api';
 import { requestOutcome } from '@/components/ui/requestError';
-import { ApiError } from '@/services/apiError';
+import { SessionEndedError } from '@/services/apiError';
 import { isFinalStatus, parseBuyOrder, parseListedOrders, type BuyOrder, type ListedOrder } from './order';
 import { dataOf, UnreadableAnswerError } from './request';
 
@@ -18,7 +18,7 @@ export function useBuyOrder(reference: string, enabled = true) {
     queryKey: ['api', 'buy-order', reference],
     queryFn: async (): Promise<BuyOrder> => {
       const token = await getToken();
-      if (!token) throw new ApiError('Unauthorized', 401);
+      if (!token) throw new SessionEndedError();
       const order = parseBuyOrder(dataOf(await api.crypto.getBuy(token, reference)));
       if (!order) throw new UnreadableAnswerError();
       return order;

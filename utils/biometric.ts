@@ -49,17 +49,22 @@ export async function getBiometricCapability(): Promise<BiometricCapability> {
 /**
  * Prompt the user to authenticate with biometrics. Returns true on success.
  * On web (or unsupported devices) this returns false without throwing.
+ * `passcodeFallback`: the phone's own passcode is accepted as well.
  */
-export async function authenticateWithBiometrics(promptMessage: string = 'Authenticate to continue'): Promise<boolean> {
+export async function authenticateWithBiometrics(
+  promptMessage: string = 'Authenticate to continue',
+  { passcodeFallback = true }: { passcodeFallback?: boolean } = {},
+): Promise<boolean> {
   if (Platform.OS === 'web') return false;
   try {
     const cap = await getBiometricCapability();
     if (!cap.available || !cap.enrolled) return false;
     const result = await LocalAuthentication.authenticateAsync({
       promptMessage,
-      fallbackLabel: 'Use Passcode',
+      // An empty label takes the button away on iOS
+      fallbackLabel: passcodeFallback ? 'Use Passcode' : '',
       cancelLabel: 'Cancel',
-      disableDeviceFallback: false,
+      disableDeviceFallback: !passcodeFallback,
     });
     return !!result.success;
   } catch (e) {

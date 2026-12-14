@@ -9,13 +9,20 @@ export class ApiError extends Error {
   }
 }
 
+/** The server refused the session itself, before it looked at the request. Only a new log-in helps. */
+export class SessionEndedError extends ApiError {
+  constructor() {
+    super('Your session ended before this went through. Please try again.', 401);
+    this.name = 'SessionEndedError';
+  }
+}
+
 /** What the server's session check answers (AuthGuard throws with no message, so Nest fills in this word). */
 const SESSION_REFUSED = 'Unauthorized';
 
 /**
- * True when a 401 means "this session is no longer valid": refresh it and send the request again.
- * A wrong PIN, password or code is also a 401, but carries its own message. Sending that again would count as a second
- * wrong attempt and lock the customer out early.
+ * True when a 401 means "this session is no longer valid". A wrong PIN, password or code is also a 401, but carries its
+ * own message and says nothing about the session.
  */
 export function isSessionRefusal(status: number, message: string | undefined): boolean {
   return status === 401 && (message === undefined || message === SESSION_REFUSED);
@@ -33,10 +40,7 @@ export function refusalText(message: unknown): string | undefined {
   return isList ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 }
 
-/**
- * True when the server refused the session itself, so the customer has to log in again. No answer, a busy server or a
- * server error says nothing about the session, and must not log anyone out.
- */
-export function endsSession(error: unknown): boolean {
-  return error instanceof ApiError && [400, 401, 403].includes(error.status);
+/** The 400 for an action that needs a verified identity ("Verify your identity before receiving crypto"). */
+export function needsIdentity(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 400 && error.message.startsWith('Verify your identity');
 }

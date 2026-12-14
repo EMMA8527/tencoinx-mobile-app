@@ -2,13 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
+import { useIsLocked } from '@/hooks/useAppLock';
 import { requestOutcome } from '@/components/ui/requestError';
 import { nextCheckMs } from './sale';
 import { findAttemptedSale, type SaleAttempt } from './saleAttempt';
 import { useSaleApi } from './useSaleApi';
 
-/** True while this screen is the one in view and the app is in the foreground. */
+/** True while this screen is the one in view and the app is in the foreground and unlocked. */
 export function useInView(): boolean {
+  const locked = useIsLocked();
   const [focused, setFocused] = useState(false);
   const [active, setActive] = useState(() => AppState.currentState !== 'background');
 
@@ -23,7 +25,7 @@ export function useInView(): boolean {
     return () => subscription.remove();
   }, []);
 
-  return focused && active;
+  return focused && active && !locked;
 }
 
 /** Follows one sale until the server calls it finished. Asks nothing while the screen is not in view. */

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { SearchX } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { CryptoLogo } from '@/utils/crypto';
 import { matchesQuery, type MarketCoin } from '@/utils/market';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ModalWindow } from '@/components/ui/ModalWindow';
 import { Text } from '@/components/ui/Text';
 import { WatchStar } from '@/components/ui/WatchStar';
 import { SearchField } from './SearchField';
@@ -40,7 +41,7 @@ export function CoinPickerSheet({ visible, coins, onClose }: CoinPickerSheetProp
   };
 
   return (
-    <Modal
+    <ModalWindow
       visible={visible}
       transparent
       animationType={reduceMotion ? 'none' : 'slide'}
@@ -109,7 +110,7 @@ export function CoinPickerSheet({ visible, coins, onClose }: CoinPickerSheetProp
           <Button label="Done" onPress={close} testID="picker-done" />
         </View>
       </View>
-    </Modal>
+    </ModalWindow>
   );
 }
 

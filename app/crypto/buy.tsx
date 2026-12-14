@@ -37,6 +37,7 @@ import { useCryptoApi } from '@/contexts/app/CryptoApiContext';
 import { useRemoteConfig } from '@/contexts/RemoteConfigContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useFeatureAccess } from '@/hooks/useFeatureAccess';
+import { isLocked } from '@/services/lockDevice';
 import { useOffline } from '@/hooks/useOffline';
 
 const TRADES_ROUTE = '/transaction/transactions?category=trade';
@@ -360,7 +361,8 @@ function TrackedOrder({ onStatus, ...props }: TrackedOrderProps) {
   // Back from the bank app: look at once instead of waiting for the next check
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void refetch();
+      // Behind the lock it waits: the query refetches by itself when the app opens
+      if (state === 'active' && !isLocked()) void refetch();
     });
     return () => subscription.remove();
   }, [refetch]);

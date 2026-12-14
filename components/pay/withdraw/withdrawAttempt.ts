@@ -35,7 +35,11 @@ export function refusalSettles(attempt: WithdrawAttempt, message: string): boole
   return !attempt.unanswered || DID_NOT_GO_THROUGH.test(message);
 }
 
-/** Refusals the customer fixes on the PIN pad itself: a wrong PIN, the lockout, a check still running. */
-export function isPinRefusal(message: string): boolean {
+/**
+ * Refusals the customer fixes on the PIN pad itself: a wrong PIN, the lockout, a check still running. A 403 never is
+ * one: it is a hold on the account, and the one after a PIN reset names the PIN too.
+ */
+export function isPinRefusal(message: string, status?: number): boolean {
+  if (status === 403) return false;
   return /\bPIN\b/.test(message) || /previous request to finish/i.test(message);
 }

@@ -126,8 +126,6 @@ export interface MeResponse {
 
 export interface AuthVerifyResponse {
   accessToken: string;
-  refreshToken?: string;
-  expiresAt: string;
   user: AppUser;
 }
 
@@ -163,9 +161,8 @@ export interface KYCCountriesResponse {
 export const STORAGE_KEYS = {
   // Authentication
   TOKEN: "tcx_token",
-  REFRESH_TOKEN: "tcx_refresh_token",
-  EXP_AT: "tcx_token_exp_at",
-  LAST_ACTIVITY_AT: "tcx_last_activity_at",
+  /** When the customer last touched the app. Missing means the next launch opens locked. */
+  LAST_INPUT_AT: "tcx_last_activity_at",
 
   // User
   USER: "tcx_user",
@@ -180,7 +177,6 @@ export const STORAGE_KEYS = {
   VERIFICATION: "tcx_verification",
 
   // PIN & Security
-  PIN: "tcx_pin",
   HAS_PIN: "tcx_has_pin",
   PIN_RESET_AT: "tcx_pin_reset_at",
   DEVICE_ID: "tcx_device_id",
@@ -191,6 +187,13 @@ export const STORAGE_KEYS = {
   HAS_SEEN_LANGUAGE: "tcx_has_seen_language",
   HAS_ACCEPTED_PAY_TERMS: "tcx_accepted_pay_terms",
   HAS_ACCEPTED_CARD_TERMS: "tcx_accepted_card_terms",
+
+  // Which clean-up of older versions' leftovers has run
+  CLEANED_UP: "tcx_cleaned_up",
+
+  // Push notifications
+  PUSH_TOKEN_STATE: "tcx_push_token_state",
+  PUSH_PROMPT_SEEN: "tcx_push_prompt_seen",
 
   // Remote Config
   PLATFORM_STATUS: "tcx_rc_platform_status_v3",

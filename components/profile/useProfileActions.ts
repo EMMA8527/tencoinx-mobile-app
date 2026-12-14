@@ -1,36 +1,23 @@
 import { useCallback, useMemo } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useToast } from '@/hooks/useToast';
 import { api } from '@/services/api';
-import { ApiError, isSessionRefusal } from '@/services/apiError';
+import { SessionEndedError } from '@/services/apiError';
 import type { SavedAddress } from './profileModel';
-
-/** True when this session is no longer valid. A wrong password or PIN is a 401 too, but has its own message. */
-const isSessionOver = (error: unknown) => error instanceof ApiError && isSessionRefusal(error.status, error.message);
 
 /**
  * Every server action of the Profile screen. Each rejects when the server refuses or does not answer; when the server
- * says the session is over, the phone is logged out first.
+ * says the session is over, the app locks by itself (AuthContext).
  */
 export function useProfileActions() {
   const { getToken, logout, clearLocalAppData, refreshUserProfile } = useAuth();
-  const toast = useToast();
 
   const withToken = useCallback(
     async (run: (token: string) => Promise<unknown>): Promise<void> => {
-      try {
-        const token = await getToken();
-        if (!token) throw new ApiError('Unauthorized', 401);
-        await run(token);
-      } catch (error) {
-        if (isSessionOver(error)) {
-          await logout();
-          toast('Your session has ended. Log in again to continue.');
-        }
-        throw error;
-      }
+      const token = await getToken();
+      if (!token) throw new SessionEndedError();
+      await run(token);
     },
-    [getToken, logout, toast],
+    [getToken],
   );
 
   /** Loads the profile again. Rejects with the reason when it cannot. */
@@ -63,7 +50,7 @@ export function useProfileActions() {
         withToken(() => api.user.changePIN({ currentPin, newPin, confirmNewPin: newPin })),
       logOutDevice: async (deviceId: string) => {
         await withToken((token) => api.user.logoutDevice(token, deviceId));
-        // It may have been this phone: asking again finds out, and logs out here if so
+        // It may have been this phone: asking again finds out, and locks the app if so
         await refresh().catch(() => undefined);
       },
       logOutEverywhere: async () => {

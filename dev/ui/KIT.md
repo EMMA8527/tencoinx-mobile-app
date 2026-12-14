@@ -30,6 +30,7 @@ Already there before: `Screen`, `ScreenBar`, `SectionHeader`, `Card`, `HeroCard`
 
 ## Sheets, PIN and feedback
 - **BottomSheet** `{ visible, onClose, onClosed?, title?, footer?, dismissible?, scroll?, size?: 'auto'|'tall', children }`. **Open the next sheet, or navigate, in `onClosed`, never in the same tap**: iOS cannot show a second one while the first is closing. All sheets have `onClosed`.
+- **ModalWindow**: React Native's `Modal`, with the same props. Never use `Modal` itself, nor `Alert`: a window of its own could open above the lock, or show under it. `ModalWindow` covers itself while the app is locked and waits for the unlock to open. Nothing inside `components/lock` or the steps it shows may open a sheet.
 - **PickerSheet** `{ visible, onClose, title, items, keyOf, titleOf, subtitleOf?, leadingOf?, keywordsOf?, selectedKey?, onSelect, searchLabel?, loading?, error?, onRetry?, emptyTitle? }`
 - **ConfirmSheet** `{ visible, onClose, title, body?, confirmLabel, onConfirm (return the promise), cancelLabel?, destructive?, children? }`
 - **PinPad** `{ value, onChange, onComplete?, length?, title?, error?, busy?, biometric? }`: to create or change a PIN and to sign in.
@@ -43,7 +44,8 @@ Already there before: `Screen`, `ScreenBar`, `SectionHeader`, `Card`, `HeroCard`
 - A refused request rejects with `ApiError` (`services/apiError.ts`), which has `status`. Use `requestOutcome(error)` (`'rejected' | 'unknown'`) and `requestErrorText(error, fallback)` from `components/ui/requestError`.
 - Requests now time out (30 s for reads, 60 s for writes) with an unknown outcome.
 - **One idempotency key per action:** keep the same key for every retry of the same details, and make a new one only after a clear success or refusal, or when the details change. `payWithdraw` and `paySend` now require `idempotencyKey`.
-- Never use `verifyPin` from `AuthContext`: it compares against a copy on the phone and accepts any PIN when there is none. Only the server checks a PIN.
+- Only the server checks a PIN. Never store or compare one on the phone.
+- The server alone ends a session: `services/api.ts` then locks the app, and the request rejects with `SessionEndedError`. Screens do not log out for a 401. Poll with react-query's `refetchInterval`, which stops behind the lock; a timer of your own must check `isLocked()` (`services/lockDevice.ts`).
 
 ## Added after the first check
 - **Button** takes `icon` and `trailingIcon` (a lucide icon). **IconButton** takes `shape="round"` for the back button on screens with no title bar.

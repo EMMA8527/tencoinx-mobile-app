@@ -5,7 +5,6 @@ import {
   Easing,
   Keyboard,
   KeyboardAvoidingView,
-  Modal,
   PanResponder,
   Platform,
   Pressable,
@@ -21,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/contexts/ThemeContext';
 import { layout, radii, spacing } from '@/constants/layout';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
+import { ModalWindow } from './ModalWindow';
 import { Text } from './Text';
 
 export interface BottomSheetProps {
@@ -167,7 +167,7 @@ export function BottomSheet({
   const bottomPadding = keyboardOpen ? spacing.lg : Math.max(insets.bottom, spacing.sm) + spacing.lg;
 
   return (
-    <Modal
+    <ModalWindow
       visible={mounted}
       transparent
       animationType="none"
@@ -249,7 +249,7 @@ export function BottomSheet({
           {footer ? <View style={styles.footer}>{footer}</View> : null}
         </Animated.View>
       </KeyboardAvoidingView>
-    </Modal>
+    </ModalWindow>
   );
 }
 

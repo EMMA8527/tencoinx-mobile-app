@@ -1,62 +1,59 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import * as Haptics from 'expo-haptics';
 import { layout, spacing } from '@/constants/layout';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { PinPad } from '@/components/ui/PinPad';
 import { Text } from '@/components/ui/Text';
+import type { BiometricCapability } from '@/utils/biometric';
 import { AuthScreen } from './AuthScreen';
-import { maskEmail } from './authText';
+import { maskEmail, SWITCH_ACCOUNT_TITLE, switchAccountBody } from './authText';
 import { FailureBanner, RequestStatus } from './RequestNotes';
 import { SignUpLink } from './SignUpLink';
 import { useAuthRequest } from './useAuthRequest';
 import { useClearSecrets } from './useClearSecrets';
-import { useRememberedAccount } from './useRememberedAccount';
+import { useLastEmail } from './useLastEmail';
 
 /** Below this window height the whole keypad only fits without the brand above it (iPhone SE: 667). */
 const SHORT_SCREEN = 760;
 
+export interface PinStepBiometric {
+  capability: BiometricCapability;
+  /** The phone or the server is checking. */
+  busy: boolean;
+  /** The last try did not confirm the customer. */
+  missed: boolean;
+  onPress: () => void;
+}
+
 export interface PinStepProps {
   /** Shown above the pad, e.g. that the last session ended. */
   notice?: React.ReactNode;
-  onSignedIn: () => void;
+  onSignedIn?: () => void;
   /** Same account, with its password. */
   onUsePassword: () => void;
   /** The phone has forgotten the account. */
   onAccountForgotten: () => void;
+  /** Set when this step opens the lock: biometrics can open it too, and the sheet and the sign-up link stay away. */
+  locked?: { biometric: PinStepBiometric | null; onSwitchAccount: () => void };
 }
 
-/** A returning customer: the PIN, or the phone's biometrics when they can finish a log-in. */
-export function PinStep({ notice, onSignedIn, onUsePassword, onAccountForgotten }: PinStepProps) {
-  const { loginWithPin, loginWithBiometric, clearLocalAppData } = useAuth();
+/** A returning customer: the PIN, or the phone's biometrics when it opens a session that is still running. */
+export function PinStep({ notice, onSignedIn, onUsePassword, onAccountForgotten, locked }: PinStepProps) {
+  const { loginWithPin, unlockWithPin, clearLocalAppData } = useAuth();
   const { height } = useWindowDimensions();
-  const account = useRememberedAccount();
+  const lastEmail = useLastEmail();
   const request = useAuthRequest();
   const [pin, setPin] = useState('');
-  const [biometricMissed, setBiometricMissed] = useState(false);
   const [switching, setSwitching] = useState(false);
   const switchConfirmed = useRef(false);
   useClearSecrets(useCallback(() => setPin(''), []));
 
   const submit = async (value: string) => {
-    setBiometricMissed(false);
-    const reply = await request.run(() => loginWithPin(value));
+    const reply = await request.run(() => (locked ? unlockWithPin(value) : loginWithPin(value)));
     setPin('');
-    if (reply?.success) onSignedIn();
-  };
-
-  const unlockWithBiometrics = async () => {
-    setPin('');
-    request.clearFailure();
-    setBiometricMissed(false);
-    if (await loginWithBiometric()) {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      onSignedIn();
-    } else {
-      setBiometricMissed(true);
-    }
+    if (reply?.success) onSignedIn?.();
   };
 
   // Forgetting the account replaces this step, so it waits until the sheet has left the screen
@@ -68,12 +65,19 @@ export function PinStep({ notice, onSignedIn, onUsePassword, onAccountForgotten 
   };
 
   const pinLocked = request.failure?.kind === 'pinLocked';
-  const email = account?.email ? maskEmail(account.email) : null;
-  const biometric = account?.biometric;
+  const noAnswer = request.failure?.kind === 'unknown';
+  const email = lastEmail ? maskEmail(lastEmail) : null;
+  const biometric = locked?.biometric ?? null;
+  const checking = biometric?.busy ?? false;
+  const useBiometric = () => {
+    setPin('');
+    request.clearFailure();
+    biometric?.onPress();
+  };
 
   return (
     <>
-      <AuthScreen title="Welcome back" busy={request.busy} compact={height < SHORT_SCREEN} testID="login-pin">
+      <AuthScreen title={locked ? 'TENCOINX is locked' : 'Welcome back'} busy={request.busy || checking} compact={height < SHORT_SCREEN} testID="login-pin">
         <View style={styles.account}>
           {email ? (
             <Text color="textSecondary" numberOfLines={1} style={styles.email}>
@@ -84,8 +88,8 @@ export function PinStep({ notice, onSignedIn, onUsePassword, onAccountForgotten 
             label="Not you?"
             accessibilityLabel="Not you? Use another account"
             variant="text"
-            onPress={() => setSwitching(true)}
-            disabled={request.busy}
+            onPress={locked ? locked.onSwitchAccount : () => setSwitching(true)}
+            disabled={request.busy || checking}
             testID="login-switch-account"
           />
         </View>
@@ -94,6 +98,15 @@ export function PinStep({ notice, onSignedIn, onUsePassword, onAccountForgotten 
           <>
             <FailureBanner message={request.failure?.message} />
             <Button label="Use password" onPress={onUsePassword} testID="login-use-password" />
+            {biometric ? (
+              <Button
+                label={`Use ${biometric.capability.label}`}
+                variant="secondary"
+                onPress={useBiometric}
+                loading={checking}
+                testID="login-use-biometric"
+              />
+            ) : null}
           </>
         ) : (
           <>
@@ -102,20 +115,23 @@ export function PinStep({ notice, onSignedIn, onUsePassword, onAccountForgotten 
               value={pin}
               onChange={setPin}
               onComplete={(value) => void submit(value)}
-              busy={request.busy}
+              busy={request.busy || checking}
+              busyLabel={checking ? 'Opening TENCOINX' : undefined}
               disabled={request.waitSeconds > 0}
               error={request.failure?.message ?? null}
               biometric={
                 biometric
-                  ? { label: biometric.label, kind: biometric.kind, onPress: () => void unlockWithBiometrics() }
+                  ? { label: biometric.capability.label, kind: biometric.capability.kind, onPress: useBiometric }
                   : undefined
               }
               testID="login-pin-pad"
             />
             <RequestStatus request={request} />
-            {biometricMissed && biometric ? (
+            {biometric && !checking && (noAnswer || biometric.missed) ? (
               <Text color="textSecondary" align="center" accessibilityLiveRegion="polite">
-                {biometric.label} {"didn't finish. Enter your PIN instead."}
+                {noAnswer
+                  ? `Your PIN needs a connection. ${biometric.capability.label} works without one.`
+                  : `${biometric.capability.label} didn't finish. Enter your PIN instead.`}
               </Text>
             ) : null}
             <Button
@@ -123,26 +139,28 @@ export function PinStep({ notice, onSignedIn, onUsePassword, onAccountForgotten 
               variant="text"
               onPress={onUsePassword}
               style={styles.center}
-              disabled={request.busy}
+              disabled={request.busy || checking}
               testID="login-use-password"
             />
           </>
         )}
-        <SignUpLink disabled={request.busy} />
+        {locked ? null : <SignUpLink disabled={request.busy} />}
       </AuthScreen>
-      <ConfirmSheet
-        visible={switching}
-        onClose={() => setSwitching(false)}
-        onClosed={() => void onSwitchClosed()}
-        title="Use another account?"
-        body={`This phone will forget ${email ?? 'this account'} and its app settings. The account itself stays as it is: log in with its email and password at any time.`}
-        confirmLabel="Use another account"
-        onConfirm={() => {
-          switchConfirmed.current = true;
-          setSwitching(false);
-        }}
-        testID="login-switch"
-      />
+      {locked ? null : (
+        <ConfirmSheet
+          visible={switching}
+          onClose={() => setSwitching(false)}
+          onClosed={() => void onSwitchClosed()}
+          title={SWITCH_ACCOUNT_TITLE}
+          body={switchAccountBody(email ?? 'this account')}
+          confirmLabel="Use another account"
+          onConfirm={() => {
+            switchConfirmed.current = true;
+            setSwitching(false);
+          }}
+          testID="login-switch"
+        />
+      )}
     </>
   );
 }

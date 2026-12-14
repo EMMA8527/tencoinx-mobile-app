@@ -25,6 +25,7 @@ import { CoinMark } from '@/components/crypto/transfer/CoinMark';
 import { DepositAddress, DepositWarning } from '@/components/crypto/transfer/DepositAddress';
 import { TransferGate, useTransferBlock } from '@/components/crypto/transfer/TransferGate';
 import { findCoin, type CoinNetwork, type DepositWallet } from '@/components/crypto/transfer/transferData';
+import { needsIdentity } from '@/services/apiError';
 import { isWalletBeingMade, useDepositWallet, useReceiveCoins } from '@/components/crypto/transfer/useTransferData';
 
 const networkLabel = (network: CoinNetwork): string => (network.isTestnet ? `${network.name} (test network)` : network.name);
@@ -32,7 +33,7 @@ const networkLabel = (network: CoinNetwork): string => (network.isTestnet ? `${n
 export default function ReceiveScreen() {
   const router = useRouter();
   const { coinId, symbol: linkedSymbol } = useLocalSearchParams<{ coinId?: string; symbol?: string }>();
-  const block = useTransferBlock('receive');
+  const accountBlock = useTransferBlock('receive');
   const supported = useReceiveCoins();
   const { coins } = supported;
 
@@ -45,7 +46,9 @@ export default function ReceiveScreen() {
   const network =
     coin?.networks.find((candidate) => candidate.slug === slug) ?? (coin?.networks.length === 1 ? coin.networks[0] : null) ?? null;
 
-  const deposit = useDepositWallet(network?.slug ?? null, block === null);
+  const deposit = useDepositWallet(network?.slug ?? null, accountBlock === null);
+  // The server's word on the identity wins over a profile read earlier
+  const block = accountBlock ?? (needsIdentity(deposit.error) ? 'unverified' : null);
   const wallet = deposit.data ?? null;
   const offline = useOffline(supported.error ?? deposit.error);
 
