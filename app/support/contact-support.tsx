@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { AtSign, Clock, Mail, MessageCircle, Phone, ShieldAlert, type LucideIcon } from 'lucide-react-native';
+import { Activity, AtSign, Clock, Mail, MessageCircle, MessageSquarePlus, MessagesSquare, Phone, ShieldAlert, type LucideIcon } from 'lucide-react-native';
 import { CONTACT_INFO } from '@/constants/contact-info';
 import { spacing } from '@/constants/layout';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { CopyField } from '@/components/ui/CopyField';
 import { InfoLine } from '@/components/ui/InfoLine';
@@ -14,6 +15,8 @@ import { ScreenBar } from '@/components/ui/ScreenBar';
 import { Text } from '@/components/ui/Text';
 import { showToast } from '@/components/ui/Toast';
 import { buildSupportChannels, cleanReference, type SupportChannelKey } from '@/components/settings/supportChannels';
+import { UnreadBadge } from '@/components/support/UnreadBadge';
+import { useUnreadAnswers } from '@/components/support/useSupportData';
 
 const CHANNEL_ICONS: Record<SupportChannelKey, LucideIcon> = {
   email: Mail,
@@ -22,8 +25,13 @@ const CHANNEL_ICONS: Record<SupportChannelKey, LucideIcon> = {
   x: AtSign,
 };
 
+/**
+ * Help and support: ask for help (the one main action), the requests already made, and the other ways to reach us.
+ * The route keeps its old name, so every screen that points here still works.
+ */
 export default function ContactSupportScreen() {
   const router = useRouter();
+  const { count: unread } = useUnreadAnswers();
   // `txRef` comes from the transaction screens. It reaches links and messages, so it is checked first.
   const { txRef } = useLocalSearchParams<{ txRef?: string | string[] }>();
   const reference = cleanReference(txRef);
@@ -35,8 +43,23 @@ export default function ContactSupportScreen() {
   };
 
   return (
-    <Screen header={<ScreenBar title="Contact support" onBack={() => router.back()} />}>
+    <Screen header={<ScreenBar title="Help and support" onBack={() => router.back()} />}>
       <View style={styles.stack}>
+        <Button label="Ask for help" icon={MessageSquarePlus} onPress={() => router.push('/support/new' as never)} testID="support-ask" />
+
+        <ListGroup>
+          <ListRow
+            icon={MessagesSquare}
+            title="Your requests"
+            subtitle={unread ? (unread === 1 ? '1 new answer' : `${unread} new answers`) : 'Read answers and write back'}
+            trailing={unread ? <UnreadBadge count={unread} /> : undefined}
+            chevron
+            onPress={() => router.push('/support/requests' as never)}
+            accessibilityLabel={unread ? `Your requests, ${unread === 1 ? '1 new answer' : `${unread} new answers`}` : 'Your requests'}
+            testID="support-requests"
+          />
+        </ListGroup>
+
         {reference ? (
           <Card style={styles.reference}>
             <Text variant="headline">About this transaction</Text>
@@ -64,6 +87,16 @@ export default function ContactSupportScreen() {
         ) : (
           <InfoLine text="Support contact details aren't available right now. Try again later." tone="warning" />
         )}
+
+        <ListGroup header="Before you ask">
+          <ListRow
+            icon={Activity}
+            title="Service status"
+            subtitle="What is paused right now"
+            onPress={() => router.push('/support/service-status' as never)}
+            testID="support-service-status"
+          />
+        </ListGroup>
 
         <View style={styles.notes}>
           {hours ? <InfoLine icon={Clock} text={`Support hours: ${hours}`} /> : null}

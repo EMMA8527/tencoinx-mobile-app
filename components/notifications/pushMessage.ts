@@ -4,6 +4,7 @@
  * notifications list opens for it. A route, a link or anything else in the payload is never used. Pure.
  * Run: node --experimental-strip-types --import ./components/transaction/register-ts-imports.mjs --test components/notifications/pushMessage.test.ts
  */
+import { isTicketId } from '../support/supportModel';
 import { describeNotification, type NotificationTarget } from './notificationModel';
 
 const PUSH_EVENTS = [
@@ -29,6 +30,7 @@ const PUSH_EVENTS = [
   'crypto.sell.refunded',
   'crypto.sell.resumed',
   'crypto.sell.failed_after_resume',
+  'support.replied',
 ] as const;
 
 export type PushEvent = (typeof PUSH_EVENTS)[number];
@@ -43,6 +45,8 @@ export interface PushMessage {
   body: string;
   /** Null for a notification this version of the app does not know. */
   event: PushEvent | null;
+  /** The support request a reply belongs to. Null unless it looks like one of ours. */
+  ticketId: string | null;
 }
 
 export interface RawPush {
@@ -64,19 +68,21 @@ function textOf(value: unknown): string {
 
 export function readPush({ id, title, body, sources }: RawPush): PushMessage {
   let event: PushEvent | null = null;
+  let ticketId: string | null = null;
   for (const source of sources) {
     if (typeof source !== 'object' || source === null || !('event' in source)) continue;
     if (isPushEvent(source.event)) {
       event = source.event;
+      if ('ticketId' in source && isTicketId(source.ticketId)) ticketId = source.ticketId;
       break;
     }
   }
-  return { id, title: textOf(title), body: textOf(body), event };
+  return { id, title: textOf(title), body: textOf(body), event, ticketId };
 }
 
 /** The screen a tap opens, or null: the app just opens where it was. */
-export function pushTarget(event: PushEvent | null): NotificationTarget | null {
-  return event === null ? null : describeNotification({ event }).target;
+export function pushTarget({ event, ticketId }: Pick<PushMessage, 'event' | 'ticketId'>): NotificationTarget | null {
+  return event === null ? null : describeNotification({ event, ticketId }).target;
 }
 
 /**
@@ -95,6 +101,8 @@ export function staleQueries(event: PushEvent | null): readonly (readonly string
     ['api', 'overview'],
   ];
   if (event === null) return always;
+  // A reply to a request moves no money: only the requests and the notice are out of date
+  if (event === 'support.replied') return [['api', 'get-notification'], ['api', 'support']];
   if (!event.startsWith('crypto.')) return [...always, ['api', 'pay-transactions']];
   const crypto = [...always, ['api', 'crypto-transactions'], ['api', 'withdrawable-assets-query']];
   if (event.startsWith('crypto.buy.')) return [...crypto, ['api', 'trade-transactions'], ['api', 'buy-orders-pending']];

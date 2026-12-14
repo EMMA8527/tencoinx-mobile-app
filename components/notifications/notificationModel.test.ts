@@ -122,3 +122,17 @@ test('parseReadIds reads a stored list and treats anything else as empty', () =>
   assert.deepEqual(parseReadIds('not json'), []);
   assert.deepEqual(parseReadIds(null), []);
 });
+
+test('a support reply is a support notice, and opens its conversation only with a real ticket id', () => {
+  const ticketId = '3f1c2b8e-5a6d-4c7e-9b01-2d3e4f5a6b7c';
+  assert.deepEqual(describeNotification({ event: 'support.replied', reference: 'TKT-K3M7P2QX', ticketId }), {
+    kind: 'support',
+    target: { pathname: '/support/request', params: { id: ticketId } },
+  });
+  for (const bad of [undefined, 5, 'abc', '/support/request?id=1', `${ticketId}\n`]) {
+    assert.deepEqual(describeNotification({ event: 'support.replied', ticketId: bad }), { kind: 'support', target: null });
+  }
+  const [item] = parseNotifications([raw('n1', '2026-12-14T10:00:00Z', { metaData: { event: 'support.replied', reference: 'TKT-K3M7P2QX', ticketId } })]);
+  assert.equal(item.kind, 'support');
+  assert.equal(item.target?.pathname, '/support/request');
+});
