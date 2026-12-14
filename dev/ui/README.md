@@ -39,3 +39,12 @@ The user, balances, settings and six coins are mocked already (`fixtures.cjs`). 
 cp dev/ui/routes/cards/zz-preview.tsx app/cards/        # cards.cjs
 cp dev/ui/routes/referral/zz-dev.tsx app/referral/      # referral.cjs
 ```
+
+## Click-through preview
+
+The web build in a phone frame with made-up data, for people who review the app. It is a snapshot: export again to see new code.
+
+```
+npx expo export --platform web --output-dir .expo/preview
+node dev/ui/preview.cjs        # http://localhost:8100/__preview
+```

@@ -1,4 +1,4 @@
-/* eslint-env node */
+/* global __dirname */
 /**
  * Dev-only: screenshots of the app's screens on Expo web, with the API mocked in the browser.
  * Nothing reaches a real server: every request that is not for the local app is answered here or blocked.
