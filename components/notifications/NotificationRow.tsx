@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Bell, ChevronRight, ShieldCheck, type LucideIcon } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Bell, ChevronRight, MessageCircle, ShieldCheck, type LucideIcon } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { layout, radii, spacing } from '@/constants/layout';
 import { IconWell } from '@/components/ui/IconWell';
@@ -14,6 +14,7 @@ const ICONS: Record<NotificationKind, LucideIcon> = {
   moneyOut: ArrowUpRight,
   trade: ArrowLeftRight,
   identity: ShieldCheck,
+  support: MessageCircle,
   general: Bell,
 };
 

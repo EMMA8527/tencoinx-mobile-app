@@ -88,3 +88,8 @@ export const platform = {
   kycRules: "/api/platform/kyc-tier-rules",
 };
 
+
+export const support = {
+  tickets: "/api/support/tickets",
+  unread: "/api/support/tickets/unread",
+};

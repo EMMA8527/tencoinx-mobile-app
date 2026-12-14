@@ -6,13 +6,16 @@
  * KYC keys for identity results (dojah.service.ts). Nothing in this file touches React or the network.
  */
 
-export type NotificationKind = 'moneyIn' | 'moneyOut' | 'trade' | 'identity' | 'general';
+import { isTicketId } from '../support/supportModel';
+
+export type NotificationKind = 'moneyIn' | 'moneyOut' | 'trade' | 'identity' | 'support' | 'general';
 
 /** Where tapping a notification goes. Every path is a route of this app that exists today. */
-export interface NotificationTarget {
-  pathname: '/transaction/transactions' | '/kyc-verification/verification';
-  params?: { category: 'fiat' | 'crypto' | 'trade' };
-}
+export type NotificationTarget =
+  | { pathname: '/transaction/transactions'; params: { category: 'fiat' | 'crypto' | 'trade' } }
+  | { pathname: '/kyc-verification/verification'; params?: undefined }
+  /** `id` is the request's, and only ever one that looks like one of ours. */
+  | { pathname: '/support/request'; params: { id: string } };
 
 export interface NotificationItem {
   id: string;
@@ -38,6 +41,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** A staff reply: `metaData { event, reference: <request number>, ticketId }` (notification-content.ts supportReplyContent). */
+const SUPPORT_EVENT = 'support.replied';
 const FIAT_EVENT = /^(deposit|withdraw|send|receive)\./;
 const CRYPTO_MOVE_EVENT = /^crypto\.(deposit|withdraw)\./;
 const TRADE_EVENT = /^crypto\.(buy|sell)\./;
@@ -51,6 +56,11 @@ export function describeNotification(metaData: Record<string, unknown> | null): 
 } {
   const event = metaData && typeof metaData.event === 'string' ? metaData.event : '';
 
+  if (event === SUPPORT_EVENT) {
+    // Without a usable id the notice still reads as a support notice, and opens nothing
+    const ticketId = metaData?.ticketId;
+    return { kind: 'support', target: isTicketId(ticketId) ? { pathname: '/support/request', params: { id: ticketId } } : null };
+  }
   if (FIAT_EVENT.test(event)) {
     const incoming = event.startsWith('deposit.') || event.startsWith('receive.');
     return { kind: incoming ? 'moneyIn' : 'moneyOut', target: { pathname: '/transaction/transactions', params: { category: 'fiat' } } };
@@ -106,7 +116,8 @@ export function dayKey(time: number): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-function dayLabel(time: number, now: number): string {
+/** "Today", "Yesterday" or "Tue 8 Dec". */
+export function dayLabel(time: number, now: number): string {
   const key = dayKey(time);
   if (key === dayKey(now)) return 'Today';
   const yesterday = new Date(now);

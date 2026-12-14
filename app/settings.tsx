@@ -129,8 +129,8 @@ export default function SettingsScreen() {
           />
           <ListRow
             icon={Headphones}
-            title="Contact support"
-            subtitle="Email, WhatsApp or phone"
+            title="Help and support"
+            subtitle="Ask for help, or reach us"
             onPress={() => go('/support/contact-support')}
             testID="settings-contact"
           />

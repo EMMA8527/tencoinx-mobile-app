@@ -16,6 +16,7 @@ import { requestErrorText } from '@/components/ui/requestError';
 import { layout, radii, spacing } from '@/constants/layout';
 import { openExternalLink } from '@/utils/openLink';
 import { DetailHero, DetailSections, StatusExplainer, TradeProgress } from './DetailBody';
+import { aboutTransaction } from '@/components/support/supportModel';
 import { buildDetail } from './detail';
 import { useGoBack } from './hooks';
 import { isNotFound, useTransaction } from './queries';
@@ -32,7 +33,7 @@ export interface DetailScreenProps {
 /**
  * One transaction, whatever its kind: the same hero, status explanation and sections, with the rows that kind needs.
  * Actions are pinned below: the one gold button (share the receipt, or for a buy waiting for payment, go back to its
- * payment details) and "Report a problem".
+ * payment details) and "Get help with this", which opens a support request with this transaction filled in.
  */
 export function DetailScreen({ kind, reference }: DetailScreenProps) {
   const router = useRouter();
@@ -67,9 +68,11 @@ export function DetailScreen({ kind, reference }: DetailScreenProps) {
     if (result === 'failed') toast("Couldn't make the receipt. Try again.", { tone: 'error' });
   }, [detail, sharing, toast]);
 
-  const report = useCallback(() => {
-    router.push({ pathname: '/support/contact-support', params: { txRef: reference } } as never);
-  }, [router, reference]);
+  const txForHelp = feed.tx;
+  const getHelp = useCallback(() => {
+    if (!txForHelp) return;
+    router.push({ pathname: '/support/new', params: aboutTransaction(txForHelp) } as never);
+  }, [router, txForHelp]);
 
   // The Buy screen shows the order's payment details when it is opened with the order's reference
   const openPayment = useCallback(() => {
@@ -146,11 +149,11 @@ export function DetailScreen({ kind, reference }: DetailScreenProps) {
       >
         {primary ? <Button label={primary.label} onPress={primary.onPress} loading={primary.loading} testID="detail-primary" /> : null}
         <Button
-          label="Report a problem"
+          label="Get help with this"
           variant={primary ? 'text' : 'secondary'}
           fullWidth
-          onPress={report}
-          testID="detail-report"
+          onPress={getHelp}
+          testID="detail-help"
         />
       </View>
     </Screen>

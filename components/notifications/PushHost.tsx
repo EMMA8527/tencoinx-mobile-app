@@ -91,7 +91,7 @@ export function PushHost({ ready }: { ready: boolean }) {
         refresh(message.event);
         if (isLocked()) return;
         const text = foregroundText(message);
-        const target = pushTarget(message.event);
+        const target = pushTarget(message);
         if (text) showToast(text, target ? { onPress: () => router.push(target) } : {});
       }),
     [refresh, router],
@@ -101,7 +101,7 @@ export function PushHost({ ready }: { ready: boolean }) {
     () =>
       push.onTapped((message) => {
         refresh(message.event);
-        const target = pushTarget(message.event);
+        const target = pushTarget(message);
         if (target) setTapped({ target, at: Date.now() });
       }),
     [refresh],

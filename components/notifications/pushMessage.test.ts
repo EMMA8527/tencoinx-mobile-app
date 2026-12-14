@@ -17,16 +17,16 @@ test('only events the server sends lead anywhere', () => {
     { event: 'deposit.credited/../../settings' }, { event: 'Deposit.Credited' }, { event: '__proto__' }, { event: 'constructor' },
     { url: 'https://example.test', route: '/settings', pathname: '/profile/reset-pin' }, { event: 'kyc.approved', kycLevel: 2 },
   ];
-  for (const data of hostile) assert.equal(pushTarget(raw(data).event), null, JSON.stringify(data));
+  for (const data of hostile) assert.equal(pushTarget(raw(data)), null, JSON.stringify(data));
 });
 
 test('extra fields never change where a known event leads', () => {
-  const { event } = raw({ event: 'withdraw.failed', url: 'https://example.test', route: '/settings', params: { category: 'trade' } });
-  assert.deepEqual(pushTarget(event), { pathname: '/transaction/transactions', params: { category: 'fiat' } });
+  const message = raw({ event: 'withdraw.failed', url: 'https://example.test', route: '/settings', params: { category: 'trade' } });
+  assert.deepEqual(pushTarget(message), { pathname: '/transaction/transactions', params: { category: 'fiat' } });
 });
 
 test('each kind of event opens its own list', () => {
-  const category = (event: string) => pushTarget(raw({ event }).event)?.params?.category;
+  const category = (event: string) => pushTarget(raw({ event }))?.params?.category;
   assert.equal(category('receive.completed'), 'fiat');
   assert.equal(category('crypto.deposit.credited'), 'crypto');
   assert.equal(category('crypto.withdraw.completed'), 'crypto');
@@ -55,4 +55,26 @@ test('every push refreshes the list and the balances, and the transactions it to
   assert.ok(keys('crypto.deposit.credited').includes('withdrawable-assets-query'));
   assert.ok(keys('crypto.sell.completed').includes('pay-transactions'));
   assert.ok(keys('crypto.buy.completed').includes('trade-transactions'));
+});
+
+const TICKET = '3f1c2b8e-5a6d-4c7e-9b01-2d3e4f5a6b7c';
+
+test('a support reply opens its conversation, and only for an id that looks like one of ours', () => {
+  assert.deepEqual(pushTarget(raw({ event: 'support.replied', ticketId: TICKET })), { pathname: '/support/request', params: { id: TICKET } });
+  assert.deepEqual(pushTarget(raw(null, { aps: {}, event: 'support.replied', ticketId: TICKET.toUpperCase() })), {
+    pathname: '/support/request',
+    params: { id: TICKET.toUpperCase() },
+  });
+  for (const ticketId of [undefined, null, 7, '', 'abc', `${TICKET}/../..`, '../settings', ['x'], { id: TICKET }, `${TICKET} `]) {
+    assert.equal(pushTarget(raw({ event: 'support.replied', ticketId })), null, JSON.stringify(ticketId));
+  }
+  // A ticket id on any other event is not a way into a conversation
+  assert.notEqual(pushTarget(raw({ event: 'deposit.credited', ticketId: TICKET }))?.pathname, '/support/request');
+});
+
+test('a support reply refreshes the requests and the notice, and nothing about money', () => {
+  assert.deepEqual(staleQueries(raw({ event: 'support.replied' }).event), [
+    ['api', 'get-notification'],
+    ['api', 'support'],
+  ]);
 });

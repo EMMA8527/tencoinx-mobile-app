@@ -210,8 +210,11 @@ function RootLayoutNav() {
         />
         <Stack.Screen
           name="support/contact-support"
-          options={{ title: "Contact Support" }}
+          options={{ title: "Help and support" }}
         />
+        <Stack.Screen name="support/new" options={{ title: "Ask for help" }} />
+        <Stack.Screen name="support/requests" options={{ title: "Your requests" }} />
+        <Stack.Screen name="support/request" options={{ title: "Request" }} />
         <Stack.Screen
           name="support/service-status"
           options={{ title: "Service Status" }}

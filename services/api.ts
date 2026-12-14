@@ -1,7 +1,7 @@
 import { API_BASE_URL } from "@/constants/api";
 import { ApiError, isSessionRefusal, refusalText, SessionEndedError } from "./apiError";
 import type { DeviceToken } from "./pushRegistrar";
-import { auth, bank, crypto as cryptoPaths, kyc, market as marketPaths, pay, platform, profile, user } from "./path";
+import { auth, bank, crypto as cryptoPaths, kyc, market as marketPaths, pay, platform, profile, support, user } from "./path";
 import {
   AuthLoginResponse,
   AuthVerifyResponse,
@@ -669,6 +669,55 @@ export const api = {
         }>
       >(`${pay.transactions}?${params.toString()}`, { token });
     },
+  },
+
+  support: {
+    /** The customer's requests, latest first. Read the body with `parseTicketList`. */
+    list: (token: string, params: { cursor?: string; limit?: number } = {}) => {
+      const query = new URLSearchParams();
+      if (params.cursor) query.set("cursor", params.cursor);
+      if (params.limit) query.set("limit", String(params.limit));
+      const search = query.toString();
+      return request<unknown>(search ? `${support.tickets}?${search}` : support.tickets, { token });
+    },
+
+    /** How many requests have an answer not read yet. Read the body with `parseUnreadCount`. */
+    unread: (token: string) => request<unknown>(support.unread, { token }),
+
+    /** One request with a page of its messages, oldest first. Reading it marks it read. Read the body with `parseConversationPage`. */
+    get: (token: string, id: string, params: { cursor?: string; limit?: number } = {}) => {
+      const query = new URLSearchParams();
+      if (params.cursor) query.set("cursor", params.cursor);
+      if (params.limit) query.set("limit", String(params.limit));
+      const search = query.toString();
+      return request<unknown>(`${support.tickets}/${encodeURIComponent(id)}${search ? `?${search}` : ""}`, { token });
+    },
+
+    /** Asks for help. The same key again answers with the request the first try made. */
+    open: (
+      token: string,
+      idempotencyKey: string,
+      body: { category: string; subject: string; message: string; transaction?: { kind: string; id: string } },
+    ) =>
+      request<unknown>(support.tickets, {
+        method: "POST",
+        token,
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify(body),
+      }),
+
+    /** Writes in a request. The same key again answers with the message the first try wrote. Read the body with `parseWrittenMessage`. */
+    write: (token: string, id: string, idempotencyKey: string, message: string) =>
+      request<unknown>(`${support.tickets}/${encodeURIComponent(id)}/messages`, {
+        method: "POST",
+        token,
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify({ message }),
+      }),
+
+    /** Closes a request for good. Closing a closed one is no error. */
+    close: (token: string, id: string) =>
+      request<unknown>(`${support.tickets}/${encodeURIComponent(id)}/close`, { method: "POST", token }),
   },
 
   kyc: {
