@@ -167,9 +167,12 @@ test('limits include both ends', () => {
   assert.equal(amountIssue('1000.', '1000', '5000'), null);
   assert.equal(amountIssue('5000.00', '1000', '5000'), null);
   assert.equal(amountIssue('5000.01', '1000', '5000'), 'above');
-  assert.equal(limitText(1000.5), '1000.5');
-  assert.equal(limitText(0), null);
-  assert.equal(limitText(Number.POSITIVE_INFINITY), null);
+  assert.equal(limitText('min', 1000.5), '1000.5');
+  assert.equal(limitText('min', 0), null);
+  assert.equal(limitText('max', Number.POSITIVE_INFINITY), null);
+  // A maximum of 0 refuses every buy, as the server does
+  assert.equal(limitText('max', 0), '0');
+  assert.equal(amountIssue('1', null, limitText('max', 0)), 'above');
 });
 
 test('only buys are read from the trade list', () => {

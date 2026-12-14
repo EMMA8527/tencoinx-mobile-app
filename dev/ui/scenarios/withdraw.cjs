@@ -21,6 +21,7 @@ const inGhana = {
 };
 const unverified = { 'GET /user/me': { ...me, profile: { ...me.profile, identityVerified: false, kycStatus: 'not_verified' } } };
 const refused = (message, status = 400) => ({ $status: status, body: { statusCode: status, message } });
+const nothingDone = { $status: 503, body: { statusCode: 503, message: 'Withdrawals are temporarily unavailable. Please try again later.', code: 'NOTHING_DONE' } };
 
 const withdraw = '/pay/withdraw-fiat?code=NGN&symbol=%E2%82%A6';
 const methods = '/pay/payment-methods';
@@ -68,6 +69,9 @@ module.exports = {
     { name: 'result-sent', route: withdraw, act: send },
     { name: 'result-checking', route: withdraw, api: { 'POST /pay/withdraw': refused('Something went wrong. Please try again.', 500) }, act: send },
     { name: 'result-confirm-again', route: withdraw, api: { 'POST /pay/withdraw': refused('Something went wrong. Please try again.', 500) }, act: async (page) => { await send(page); await page.getByTestId('withdraw-checking-secondary').click(); await page.waitForTimeout(900); } },
+    { name: 'result-nothing-done-light', route: withdraw, dark: false, api: { 'POST /pay/withdraw': nothingDone }, act: send },
+    // The second answer promises that it did nothing itself: the first withdrawal is still being checked, under its key
+    { name: 'result-checking-nothing-done', route: withdraw, api: { 'POST /pay/withdraw': ({ body, count }) => { console.log('key', count, body.idempotencyKey); return count === 1 ? 'offline' : nothingDone; } }, act: async (page) => { await send(page); await page.getByTestId('withdraw-checking-secondary').click(); await page.waitForTimeout(900); for (const digit of '2580') await page.getByRole('button', { name: digit, exact: true }).first().click(); await page.waitForTimeout(1800); } },
     { name: 'result-refused-light', route: withdraw, dark: false, api: { 'POST /pay/withdraw': refused('This exceeds your daily limit of 50000.00 NGN. You can move up to 1200.00 NGN more this day. Verify your identity to raise it.') }, act: send },
     { name: 'methods-dark', route: methods, api: { 'GET /profile/payout-accounts': accounts } },
     { name: 'methods-light', route: methods, dark: false, api: inGhana },

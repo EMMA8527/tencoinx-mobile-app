@@ -27,6 +27,8 @@ interface ApiResponse<T = unknown> {
   data?: T;
   message?: string;
   error?: string; // legacy
+  /** Names some refusals. Older servers send none. */
+  code?: unknown;
 }
 
 /** Money requests wait on payment providers, so they get longer than reads before the app stops waiting. */
@@ -98,7 +100,8 @@ async function request<T>(
       sessionRefused(authToken);
       throw new SessionEndedError();
     }
-    throw new ApiError(message ?? `Request failed: ${res.status}`, res.status);
+    const code = typeof body.code === "string" ? body.code : undefined;
+    throw new ApiError(message ?? `Request failed: ${res.status}`, res.status, code);
   }
 
   return unwrapApiResponse<T>(body);

@@ -30,6 +30,15 @@ test('no response, a timeout and a 5xx are never a failure', () => {
   }
 });
 
+test('a 503 that promises nothing was done is a refusal, in the server\'s words; any other 503 stays open', () => {
+  const marked = Object.assign(withStatus('Sends of this coin are unavailable right now.', 503), { code: 'NOTHING_DONE' });
+  assert.equal(requestOutcome(marked), 'rejected');
+  assert.equal(requestErrorText(marked, 'fallback'), 'Sends of this coin are unavailable right now.');
+  for (const code of [undefined, 'SOMETHING_ELSE', 'nothing_done', 1]) {
+    assert.equal(requestOutcome(Object.assign(withStatus('Down', 503), { code })), 'unknown');
+  }
+});
+
 test('a bare 4xx is still a refusal, and an empty message falls back', () => {
   assert.equal(requestOutcome(new Error('Request failed: 400')), 'rejected');
   assert.equal(requestErrorText(withStatus('  ', 400), 'fallback'), 'fallback');

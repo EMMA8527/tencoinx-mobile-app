@@ -18,6 +18,12 @@ const assets = { data: [
   { symbol: 'ETH', name: 'Ethereum', decimals: 18, blockchains: [held('ethereum', 'Ethereum', '3.000000000000000001')] },
 ] };
 
+// Part of the Tron balance and all of the BNB Smart Chain one are on their way out
+const leaving = { data: [
+  { symbol: 'USDT', name: 'Tether', decimals: 6, blockchains: [{ ...held('tron', 'Tron', '15.25'), available: '10' }, { ...held('bsc', 'BNB Smart Chain', '5'), available: '0' }] },
+] };
+const nothingDone = { $status: 503, body: { statusCode: 503, message: 'Crypto withdrawals are unavailable right now. Please try again later.', code: 'NOTHING_DONE' } };
+
 const TRON = 'TJRabPrwbZy45sbavfcjinPJC18kjpRTv8';
 const EVM = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
 const wallet = (address, memo = null) => ({ data: { id: 'w1', chain: 'tron', address, memo, protocol: 'TRON' } });
@@ -73,6 +79,14 @@ module.exports = {
     { name: 'receive-loading-dark', route: '/crypto/receive', api: { 'GET /crypto/tokens-with-chains': 'loading' } },
 
     { name: 'send-form-dark', route: '/crypto/send' },
+    { name: 'send-leaving-part-dark', route: '/crypto/send', height: 1000, api: { 'GET /crypto/withdraw/assets': leaving }, act: async (page) => { await fill(page); await page.getByLabel('Use all your USDT on Tron').click(); await page.waitForTimeout(1500); } },
+    { name: 'send-leaving-part-light-375', route: '/crypto/send', dark: false, width: 375, height: 1000, api: { 'GET /crypto/withdraw/assets': leaving }, act: (page) => fill(page, { amount: '12' }) },
+    { name: 'send-leaving-hidden-dark', route: '/crypto/send', height: 1000, storage: { tcx_balance_visible: 'false' }, api: { 'GET /crypto/withdraw/assets': leaving }, act: (page) => pickNetwork(page, 'tron') },
+    { name: 'send-leaving-all-dark', route: '/crypto/send', height: 1000, api: { 'GET /crypto/withdraw/assets': leaving }, act: (page) => pickNetwork(page, 'bsc') },
+    { name: 'send-leaving-sheet-light', route: '/crypto/send', dark: false, api: { 'GET /crypto/withdraw/assets': leaving }, act: (page) => pick(page, 'send-network') },
+    { name: 'send-max-zero-dark', route: '/crypto/send', height: 1000, api: { 'GET /platform/settings': { data: { ...settings, cryptoSendMin: 0, cryptoSendMax: 0 } } }, act: (page) => fill(page) },
+    { name: 'send-nothing-done-light', route: '/crypto/send', dark: false, api: { 'POST /crypto/withdraw': nothingDone }, act: submit },
+    { name: 'send-nothing-done-second-dark', route: '/crypto/send', api: { 'POST /crypto/withdraw': ({ body, count }) => { console.log('key', count, body.idempotencyKey); return count === 1 ? 'offline' : nothingDone; } }, act: async (page) => { await submit(page); await page.waitForTimeout(800); await page.getByRole('button', { name: 'Try again' }).click(); await page.waitForTimeout(900); await enterPin(page); } },
     { name: 'send-filled-dark', route: '/crypto/send', act: (page) => fill(page) },
     { name: 'send-filled-light', route: '/crypto/send', dark: false, act: (page) => fill(page) },
     { name: 'send-filled-dark-375', route: '/crypto/send', width: 375, act: (page) => fill(page, { slug: 'bsc', address: EVM, amount: '4.5' }) },

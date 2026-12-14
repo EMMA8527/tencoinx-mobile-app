@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { ClipboardPaste, Network, ScanLine, TriangleAlert } from 'lucide-react-native';
+import { ArrowUpRight, ClipboardPaste, Network, ScanLine, TriangleAlert } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { layout, spacing } from '@/constants/layout';
 import { AmountField } from '@/components/ui/AmountField';
@@ -20,8 +20,8 @@ import { showToast } from '@/components/ui/Toast';
 import { CryptoLogo } from '@/utils/crypto';
 import { AddressScanner } from './AddressScanner';
 import { CoinMark } from './CoinMark';
-import type { SendCoin, SendNetwork } from './transferData';
-import { formatCoinAmount } from './transferMath';
+import type { SendCoin } from './transferData';
+import { availableText, formatCoinAmount } from './transferMath';
 import type { SendFormState } from './useSendForm';
 
 export interface SendFormProps {
@@ -44,9 +44,6 @@ export function SendForm({ form, coins, notice, offline, onBack, onReview }: Sen
   const [sheet, setSheet] = useState<Sheet>(null);
   const { coin, network, quote } = form;
   const symbol = coin?.symbol ?? '';
-
-  const balanceText = (option: SendNetwork): string =>
-    balanceVisible ? `${formatCoinAmount(option.balance)} ${symbol}` : `•••• ${symbol}`;
 
   const paste = async () => {
     const text = await Clipboard.getStringAsync().catch(() => '');
@@ -146,13 +143,19 @@ export function SendForm({ form, coins, notice, offline, onBack, onReview }: Sen
             value={form.amount}
             onChangeValue={form.setAmount}
             maxDecimals={coin?.decimals ?? 0}
-            balance={network ? `Available ${balanceText(network)}` : undefined}
-            onMax={network ? form.useMax : undefined}
+            // The amount on its way out has its own line below
+            balance={network ? availableText({ ...network, balance: network.available }, symbol, !balanceVisible) : undefined}
+            onMax={form.useMax ?? undefined}
             maxAccessibilityLabel={`Use all your ${symbol} on ${network?.name ?? 'this network'}`}
             detail={network ? (form.amountUsd ? `≈ $${form.amountUsd}` : undefined) : 'Choose a network to see your balance.'}
             error={form.amountError}
             testID="send-amount"
           />
+          {form.outgoing ? (
+            <View style={styles.note}>
+              <InfoLine icon={ArrowUpRight} text={form.outgoing} testID="send-outgoing" />
+            </View>
+          ) : null}
           {quote ? (
             <View style={styles.feeRows}>
               <DetailRows
@@ -164,7 +167,7 @@ export function SendForm({ form, coins, notice, offline, onBack, onReview }: Sen
               />
             </View>
           ) : form.quoteProblem ? null : (
-            <View style={styles.feeNote}>
+            <View style={styles.note}>
               <InfoLine text="The network fee comes out of the amount you send. You'll see it before you confirm." />
             </View>
           )}
@@ -199,7 +202,7 @@ export function SendForm({ form, coins, notice, offline, onBack, onReview }: Sen
         items={coin?.networks ?? []}
         keyOf={(item) => item.slug}
         titleOf={(item) => item.name}
-        subtitleOf={(item) => `Available ${balanceText(item)}`}
+        subtitleOf={(item) => availableText(item, symbol, !balanceVisible)}
         selectedKey={network?.slug}
         onSelect={form.chooseNetwork}
         testID="send-network-sheet"
@@ -223,5 +226,5 @@ const styles = StyleSheet.create({
   addressTools: { flexDirection: 'row', alignSelf: 'flex-start', marginRight: -spacing.sm },
   hero: { paddingVertical: layout.heroPadding, marginTop: spacing.xs },
   feeRows: { paddingHorizontal: layout.heroPadding, paddingTop: spacing.sm, marginBottom: -spacing.sm },
-  feeNote: { paddingHorizontal: layout.heroPadding, paddingTop: spacing.lg },
+  note: { paddingHorizontal: layout.heroPadding, paddingTop: spacing.lg },
 });

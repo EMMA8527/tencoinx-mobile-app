@@ -24,7 +24,7 @@ import { FactsSection } from '@/components/crypto/coin/FactsSection';
 import { HoldingSection, type CoinHolding } from '@/components/crypto/coin/HoldingSection';
 import type { CoinActivity } from '@/components/crypto/coin/coinData';
 import { useCoinActivity, useCoinSnapshot } from '@/components/crypto/coin/hooks';
-import { findWalletAsset, isUnpriced, networkHoldings, stripTestPrefix } from '@/components/assets/holdings';
+import { assetValueUsd, findWalletAsset, networkHoldings, stripTestPrefix } from '@/components/assets/holdings';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ListSkeleton } from '@/components/ui/ListSkeleton';
 
@@ -84,9 +84,7 @@ export default function CoinDetailScreen() {
     ? {
         quantity: asset.balance,
         // The server values a coin it cannot price at 0: that is "no price yet", not $0.00
-        valueUsd: isUnpriced(Number(asset.balance), Number(asset.balanceInUsd), coin?.price ?? null)
-          ? null
-          : Number(asset.balanceInUsd),
+        valueUsd: assetValueUsd(asset, coin?.price ?? null),
       }
     : null;
 

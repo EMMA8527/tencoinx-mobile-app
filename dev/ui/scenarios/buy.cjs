@@ -43,6 +43,7 @@ module.exports = {
     { name: 'form-quote-light', route: ROUTE, dark: false, act: fill },
     { name: 'form-loading', route: ROUTE, api: { 'GET /crypto/trade-assets': 'loading' } },
     { name: 'form-below-limit', route: ROUTE, act: (page) => fill(page, '500') },
+    { name: 'form-max-zero-dark', route: ROUTE, api: { 'GET /platform/settings': { data: { ...settings, cryptoBuyMin: 0, cryptoBuyMax: 0 } } }, act: (page) => fill(page) },
     { name: 'form-refused', route: ROUTE, api: { 'GET /crypto/trade-quote': { $status: 400, body: { message: 'Buying crypto is not available in your country yet.' } } }, act: fill },
     { name: 'form-offline', route: ROUTE, api: { 'GET /crypto/trade-quote': 'offline' }, act: fill },
     { name: 'form-paused', route: ROUTE, api: { 'GET /platform/settings': { data: { ...settings, tradingEnabled: false, cryptoBuyMin: 1000, cryptoBuyMax: 5000000 } } } },
@@ -58,6 +59,8 @@ module.exports = {
     { name: 'unknown', route: ROUTE, api: { 'POST /crypto/buy': 'offline' }, act: toOrder },
     // Prints each request's fields: the retry must carry the first one's key, and no address may ever be sent
     { name: 'unknown-then-found', route: ROUTE, api: { 'POST /crypto/buy': ({ body, count }) => { console.log('buy request', count, Object.keys(body).join(), body.idempotencyKey, body.amount); return count === 1 ? { $status: 500, body: { message: 'Something went wrong. Please try again.' } } : placed(); } }, act: async (page) => { await toOrder(page); await page.getByRole('button', { name: 'Check my order' }).click(); await page.waitForTimeout(900); await enterPin(page); } },
+    // The second answer promises that it did nothing itself: the first order is still followed, under its key
+    { name: 'unknown-nothing-done', route: ROUTE, api: { 'POST /crypto/buy': ({ body, count }) => { console.log('key', count, body.idempotencyKey); return count === 1 ? 'offline' : { $status: 503, body: { message: 'Buying is unavailable right now. Please try again later.', code: 'NOTHING_DONE' } }; } }, act: async (page) => { await toOrder(page); await page.getByRole('button', { name: 'Check my order' }).click(); await page.waitForTimeout(900); await enterPin(page); await page.reload(); await page.waitForTimeout(4000); } },
     { name: 'form-open-order', route: ROUTE, act: async (page) => { await toOrder(page); await page.getByRole('button', { name: 'Start another order' }).click(); await page.waitForTimeout(800); } },
     { name: 'confirming', route: ROUTE, api: { [ORDER]: moves('processing') }, act: toOrder },
     { name: 'completed', route: ROUTE, api: { [ORDER]: moves('completed') }, act: toOrder },

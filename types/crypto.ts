@@ -41,8 +41,13 @@ export interface SupportedToken {
 export interface CryptoWalletAsset {
     tokenName: string;
     tokenSymbol: string;
+    /** All that is held, with what is still on its way out. */
     balance: string;
     balanceInUsd: string;
+    /** False when the server has no price for the coin: `balanceInUsd` is then "0" and means nothing. Absent on an older server. */
+    hasPrice?: boolean;
+    /** What can be sent now. Absent on an older server. */
+    available?: string;
 }
 
 export interface TradeAssetBlockchain {
@@ -77,5 +82,7 @@ export interface CryptoWithdrawableAsset {
     blockchains: {
         name: string;
         balance: string;
+        /** What can be sent now. Absent on an older server. */
+        available?: string;
     }[];
 }

@@ -49,17 +49,18 @@ export function findAttemptedSale(sales: readonly Sale[], attempt: SaleAttempt):
   );
 }
 
-// The server's own texts. It sends no error codes (FINDINGS B240), so these are matched by their start.
+// The server's own texts. It names few refusals with a code (FINDINGS B240), so these are matched by their start.
 /** This key's sale was recorded and then failed (`replaySale`). */
 const ENDED = 'This sale did not go through';
 /** Priced below `minFiatAmount`, refused before anything moved (`sellCrypto`). */
 const PRICE_MOVED = 'The price moved';
 
 /**
- * Answers that come before the server looks the key up (session and PIN, feature and device checks, the withdrawal
- * slot), so they say nothing about an earlier try.
+ * Answers that say nothing about an earlier try: those given before the server looks the key up (session and PIN,
+ * feature and device checks, the withdrawal slot), and a 503. Only a 503 marked NOTHING_DONE is read as a refusal, and
+ * that mark speaks of its own request alone.
  */
-const GATE_STATUSES: ReadonlySet<number> = new Set([401, 403, 422, 429]);
+const SILENT_STATUSES: ReadonlySet<number> = new Set([401, 403, 422, 429, 503]);
 
 /** After this long an earlier request cannot still be running on the server. */
 const EARLIER_TRY_IS_OVER_MS = 5 * 60_000;
@@ -79,7 +80,7 @@ export function readSaleFailure(error: unknown, unansweredSince: number | null, 
   if (!(error instanceof Error) || requestOutcome(error) === 'unknown') return { kind: 'unknown' };
   const status = statusOf(error);
   const ended = error.message.startsWith(ENDED);
-  const spokeOfThisSale = status !== null && !GATE_STATUSES.has(status);
+  const spokeOfThisSale = status !== null && !SILENT_STATUSES.has(status);
   return {
     kind: 'refused',
     message: ended ? "That sale didn't go through and nothing was paid out. Close this to start a new one." : error.message,

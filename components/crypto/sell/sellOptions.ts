@@ -14,12 +14,14 @@ export interface SellOption {
   /** What the quote sends as `network`: that endpoint matches the configured name by its text, not the slug. */
   quoteNetwork: string;
   balance: string;
+  /** What can be sold now, the network fee included. Never more than the balance. */
+  available: string;
   logoUrl: string | null;
 }
 
 const keyOf = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-/** In the platform's order, then the largest balance first. O(coins x networks). */
+/** In the platform's order, then the most that can be sold first. O(coins x networks). */
 export function sellOptions(coins: readonly SendCoin[], tradeAssets: readonly TradeAsset[]): SellOption[] {
   const held = new Map(coins.map((coin) => [keyOf(coin.symbol), coin]));
   return tradeAssets.flatMap((asset) => {
@@ -42,10 +44,11 @@ export function sellOptions(coins: readonly SendCoin[], tradeAssets: readonly Tr
             networkName: network.name === network.slug ? listed.displayName || network.name : network.name,
             quoteNetwork: listed.blockchain,
             balance: network.balance,
+            available: network.available,
             logoUrl: asset.logoUrl ?? null,
           },
         ];
       })
-      .sort((a, b) => compareDecimals(b.balance, a.balance) ?? 0);
+      .sort((a, b) => compareDecimals(b.available, a.available) || compareDecimals(b.balance, a.balance) || 0);
   });
 }

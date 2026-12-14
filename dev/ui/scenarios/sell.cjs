@@ -6,6 +6,10 @@ const coins = { data: [
   { symbol: 'USDC', name: 'USD Coin', decimals: 6, blockchains: [{ name: 'base', chainName: 'Base', balance: '1250.123456' }] },
   { symbol: 'BTC', name: 'Bitcoin', decimals: 8, blockchains: [{ name: 'bitcoin', chainName: 'Bitcoin', balance: '0.1565' }] },
 ] };
+// Part of the first balance and all of the second are on their way out
+const leaving = { data: [
+  { symbol: 'USDT', name: 'Tether', decimals: 6, blockchains: [{ name: 'tron', chainName: 'Tron', balance: '20.25', available: '15' }, { name: 'bsc', chainName: 'BNB Smart Chain', balance: '4.5', available: '0' }] },
+] };
 const assets = { data: [
   { symbol: 'USDT', name: 'Tether', decimals: 6, logoUrl: null, blockchains: [{ blockchain: 'tron', displayName: 'Tron (TRC20)' }, { blockchain: 'bsc', displayName: 'BNB Smart Chain' }] },
   { symbol: 'USDC', name: 'USD Coin', decimals: 6, logoUrl: null, blockchains: [{ blockchain: 'base', displayName: 'Base' }] },
@@ -25,6 +29,8 @@ const sale = (saleState, more = {}) => ({ data: {
   bankInfo: { bank_name: 'GTBank', metadata: { account_number: '******6789', account_name: 'EMMA PAUL' } }, ...more,
 } });
 const refuse = (status, message) => ({ $status: status, body: { statusCode: status, message } });
+const nothingDone = { $status: 503, body: { statusCode: 503, message: "We can't place this sale right now. Please try again later.", code: 'NOTHING_DONE' } };
+const pickBsc = async (page) => { await page.getByTestId('sell-coin').click(); await page.waitForTimeout(600); await page.getByTestId('sell-coin-picker-USDT:bsc').click(); await page.waitForTimeout(1200); };
 const none = { data: { items: [], total: 0 } };
 
 const type = async (page, amount = '10') => {
@@ -60,6 +66,14 @@ module.exports = {
     { name: 'form-below-limit', route, dark: false, act: (p) => type(p, '2') },
     { name: 'form-no-account', route, api: { 'GET /profile/payout-accounts': { data: [] } }, act: type },
     { name: 'picker', route, act: async (p) => { await p.getByTestId('sell-coin').click(); await p.waitForTimeout(700); } },
+    { name: 'leaving-part-dark', route, api: { 'GET /crypto/withdraw/assets': leaving }, act: async (p) => { await p.getByLabel('Sell the most you can, after the network fee').click(); await p.waitForTimeout(2200); } },
+    { name: 'leaving-part-light-375', route, dark: false, width: 375, api: { 'GET /crypto/withdraw/assets': leaving }, act: (p) => type(p, '18') },
+    { name: 'leaving-part-hidden-dark', route, storage: { tcx_balance_visible: 'false' }, api: { 'GET /crypto/withdraw/assets': leaving } },
+    { name: 'leaving-all-dark', route, api: { 'GET /crypto/withdraw/assets': leaving }, act: pickBsc },
+    { name: 'leaving-picker-dark', route, api: { 'GET /crypto/withdraw/assets': leaving }, act: async (p) => { await p.getByTestId('sell-coin').click(); await p.waitForTimeout(700); } },
+    { name: 'max-zero-light', route, dark: false, api: { 'GET /platform/settings': { data: { ...settings, cryptoSellMin: 0, cryptoSellMax: 0 } } }, act: (p) => type(p) },
+    { name: 'nothing-done-dark', route, api: { 'POST /crypto/sell': nothingDone }, act: async (p) => { await send(p); console.log('kept attempts (want 0):', await count(p)); } },
+    { name: 'nothing-done-second-dark', route, api: { 'POST /crypto/sell': ({ body, count: n }) => { console.log('key', n, body.idempotencyKey); return n === 1 ? 'offline' : nothingDone; } }, act: async (p) => { await send(p); await p.getByTestId('sale-checking-primary').click(); await p.waitForTimeout(900); await digits(p, 2000, 'sale-retry-pin'); console.log('kept attempts (want 1):', await count(p)); } },
     { name: 'loading', route, api: { 'GET /crypto/withdraw/assets': 'loading' } },
     { name: 'error', route, api: { 'GET /crypto/withdraw/assets': refuse(500, 'Something went wrong. Please try again.') }, wait: 14000 },
     { name: 'offline', route, api: { 'GET /crypto/withdraw/assets': 'offline', 'GET /crypto/trade-assets': 'offline' }, wait: 5000 },
