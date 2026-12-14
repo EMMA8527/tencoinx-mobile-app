@@ -23,7 +23,15 @@ function getLocalStorage(): Storage | null {
   return null;
 }
 
+function requireLocalStorage(): Storage {
+  const ls = getLocalStorage();
+  if (!ls) throw new Error('localStorage is unavailable');
+  return ls;
+}
+
 const secureStorage: SecureStorageApi = {
+  getItemOrThrow: async (key) => requireLocalStorage().getItem(key),
+  setItemOrThrow: async (key, value) => requireLocalStorage().setItem(key, value),
   getItem: async (key) => {
     const ls = getLocalStorage();
     if (ls) {

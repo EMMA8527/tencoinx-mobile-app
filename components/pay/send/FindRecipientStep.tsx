@@ -33,12 +33,14 @@ export interface FindRecipientStepProps {
   picks: QuickPicks;
   onPick: (pick: QuickPick) => void;
   offlineError: unknown;
+  /** Above the search. */
+  notice?: React.ReactNode;
   onBack: () => void;
 }
 
 /** Step 1: who the money goes to. */
 export function FindRecipientStep(props: FindRecipientStepProps) {
-  const { text, onChangeText, search, onSearchNow, picks, onPick, offlineError, onBack } = props;
+  const { text, onChangeText, search, onSearchNow, picks, onPick, offlineError, notice, onBack } = props;
   const typing = text.trim() !== '';
   const foundId = search.kind === 'found' ? search.recipient.id : null;
   const others = (typing ? [...picks.recent, ...picks.others].filter((pick) => matches(pick, text)) : picks.others).filter(
@@ -49,6 +51,7 @@ export function FindRecipientStep(props: FindRecipientStepProps) {
   return (
     <FormScreen testID="send-fiat-screen" header={<ScreenBar title="Send money" subtitle="To a TENCOINX member" onBack={onBack} />} contentStyle={styles.content}>
       <OfflineBanner error={offlineError} message="You're offline. Connect to find someone." />
+      {notice}
       <View>
         <TextField
           label="Who are you sending to?"

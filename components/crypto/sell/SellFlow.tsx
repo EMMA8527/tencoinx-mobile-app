@@ -33,7 +33,7 @@ import { availableText, compareDecimals, formatCoinAmount, outgoingNote } from '
 import { SellReview } from './SellReview';
 import { COUNTRY_BLOCK, SellGate, nothingToSell } from './SellGate';
 import { isCountryRefusal, type SellQuote } from './sale';
-import type { SaleDetails } from './saleAttempt';
+import type { SaleAttempt, SaleDetails } from './saleAttempt';
 import { limitsText, maxToSell, percentOf, sellIssue } from './sellMath';
 import type { SellOption } from './sellOptions';
 import type { PlaceSaleResult } from './usePlaceSale';
@@ -45,7 +45,7 @@ export interface SellFlowProps {
   wantedSymbol?: string;
   place: (details: SaleDetails, pin: string) => Promise<PlaceSaleResult>;
   onPlaced: (reference: string) => void;
-  onUnknown: () => void;
+  onUnknown: (attempt: SaleAttempt) => void;
   onLeave: () => void;
 }
 
@@ -181,7 +181,7 @@ export function SellFlow({ wantedSymbol, place, onPlaced, onUnknown, onLeave }: 
       setForgotPin(false);
       router.push('/profile/reset-pin');
     } else if (result?.kind === 'placed') onPlaced(result.reference);
-    else if (result?.kind === 'unknown') onUnknown();
+    else if (result?.kind === 'unknown') onUnknown(result.attempt);
   };
 
   const bar = <ScreenBar title="Sell crypto" onBack={onLeave} />;

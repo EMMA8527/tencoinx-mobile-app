@@ -2,24 +2,24 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BackHandler } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { PauseCircle, ShieldCheck } from 'lucide-react-native';
+import { AttemptChecking } from '@/components/attempts/AttemptChecking';
+import { AttemptNotices } from '@/components/attempts/AttemptNotices';
+import { AttemptsPending } from '@/components/attempts/AttemptsPending';
 import { AmountStep } from '@/components/pay/send/AmountStep';
 import { FindRecipientStep } from '@/components/pay/send/FindRecipientStep';
 import { formatMoney } from '@/components/pay/send/money';
 import { amountProblem, maxSendable, toDecimalString, withTwoDecimals, type SendLimits } from '@/components/pay/send/sendAmount';
-import type { SendAttempt } from '@/components/pay/send/sendAttempt';
+import type { SendAttempt, SendDetails } from '@/components/pay/send/sendAttempt';
 import { SendBlocked } from '@/components/pay/send/SendBlocked';
 import type { QuickPick, Recipient } from '@/components/pay/send/sendData';
-import { CheckingOutcome, RefusedOutcome, SentOutcome } from '@/components/pay/send/SendOutcome';
+import { RefusedOutcome, SentOutcome } from '@/components/pay/send/SendOutcome';
 import { useQuickPicks } from '@/components/pay/send/useQuickPicks';
 import { useRecipientSearch } from '@/components/pay/send/useRecipientSearch';
-import { useSendTransfer } from '@/components/pay/send/useSendTransfer';
+import { useOpenTransfers, useSendTransfer } from '@/components/pay/send/useSendTransfer';
 import { compareAmounts, finalizeAmount } from '@/components/ui/amountText';
 import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { DetailRows, type DetailItem } from '@/components/ui/DetailRows';
-import { ListSkeleton } from '@/components/ui/ListSkeleton';
 import { PinSheet } from '@/components/ui/PinSheet';
-import { Screen } from '@/components/ui/Screen';
-import { ScreenBar } from '@/components/ui/ScreenBar';
 import { useApi } from '@/contexts/ApiContext';
 import { usePayApi } from '@/contexts/app/PayApiContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -28,7 +28,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useFeatureAccess, type FeatureRestriction } from '@/hooks/useFeatureAccess';
 import { useOffline } from '@/hooks/useOffline';
 
-type Sheet = 'review' | 'pin' | 'start-new' | null;
+type Sheet = 'review' | 'pin' | null;
 
 const BLOCKED_TITLE: Record<FeatureRestriction['scope'], string> = {
   maintenance: "We're under maintenance",
@@ -36,8 +36,42 @@ const BLOCKED_TITLE: Record<FeatureRestriction['scope'], string> = {
   account: 'Sending money is off on your account',
 };
 
+const transferLine = ({ amount, currencySymbol, recipientName }: SendDetails): string => `${formatMoney(amount, currencySymbol)} to ${recipientName}`;
+
 /** Sends money to another member: find them, the amount, review, PIN, outcome. */
 export default function SendFiatScreen() {
+  const router = useRouter();
+  const { user, userProfile } = useAuth();
+  const { slot, attempts } = useOpenTransfers(user?.id ?? userProfile?.id ?? null);
+  const { status, open, retry } = attempts;
+  const leave = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/pay');
+  }, [router]);
+
+  // Until this phone's record is read, a transfer from before may still be unanswered
+  if (slot === null || status !== 'ready') {
+    return (
+      <AttemptsPending
+        status={status === 'unreadable' ? 'unreadable' : 'loading'}
+        title="Send money"
+        noun="transfer"
+        onRetry={retry}
+        onBack={leave}
+      />
+    );
+  }
+  return <SendSteps key={slot} slot={slot} open={open} leave={leave} />;
+}
+
+interface SendStepsProps {
+  slot: string;
+  /** The transfers of this customer that have no answer. */
+  open: readonly SendAttempt[];
+  leave: () => void;
+}
+
+function SendSteps({ slot, open, leave }: SendStepsProps) {
   const router = useRouter();
   const { sendTo } = useLocalSearchParams<{ sendTo?: string }>();
   const { currency, balanceVisible } = useTheme();
@@ -48,7 +82,7 @@ export default function SendFiatScreen() {
   const { overviewError, overviewRefetching, fiatCurrencies } = useApi();
   const offline = useOffline(overviewError);
 
-  const { state, prepare, submit, reset } = useSendTransfer(user?.id ?? '');
+  const { state, submit, check, reset } = useSendTransfer(slot, open[0] ?? null);
   const picks = useQuickPicks();
 
   const [text, setText] = useState(sendTo ?? '');
@@ -58,7 +92,8 @@ export default function SendFiatScreen() {
   const [note, setNote] = useState('');
   const [submits, setSubmits] = useState(0);
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [attempt, setAttempt] = useState<SendAttempt | null>(null);
+  /** What the person approves, fixed when the review opens. */
+  const [approved, setApproved] = useState<SendDetails | null>(null);
   // iOS shows one sheet at a time, so what follows a sheet waits here until it has gone
   const afterSheet = useRef<(() => void) | null>(null);
 
@@ -106,10 +141,6 @@ export default function SendFiatScreen() {
   };
 
   const backToSearch = useCallback(() => setRecipient(null), []);
-  const leave = useCallback(() => {
-    if (router.canGoBack()) router.back();
-    else router.replace('/(tabs)/pay');
-  }, [router]);
 
   // Android back on the amount step returns to the search, like the arrow in the bar
   const onAmountStep = recipient !== null && state.kind === 'idle';
@@ -159,16 +190,14 @@ export default function SendFiatScreen() {
       setSubmits((count) => count + 1);
       return;
     }
-    setAttempt(
-      prepare({
-        receiverId: recipient.id,
-        recipientName: recipient.displayName,
-        recipientUsername: recipient.username,
-        amount: withTwoDecimals(sendAmount),
-        currencySymbol: symbol,
-        note: note.trim(),
-      }),
-    );
+    setApproved({
+      receiverId: recipient.id,
+      recipientName: recipient.displayName,
+      recipientUsername: recipient.username,
+      amount: withTwoDecimals(sendAmount),
+      currencySymbol: symbol,
+      note: note.trim(),
+    });
     setSheet('review');
   };
 
@@ -180,11 +209,14 @@ export default function SendFiatScreen() {
     const next = afterSheet.current;
     afterSheet.current = null;
     next?.();
+    // Settled by the server's refusal, which the PIN pad showed: there is nothing left to check
+    if (checking && !open.some(({ key }) => key === checking.key)) startAnother();
   };
 
   const restriction = getRestriction('fiatSendEnabled');
   const settled = state.kind === 'sent' || state.kind === 'refused';
-  const shownAttempt = state.kind === 'checking' ? state.attempt : attempt;
+  const checking = state.kind === 'checking' ? state.attempt : null;
+  const shownAttempt = checking ?? approved;
   const amountShown = shownAttempt ? formatMoney(shownAttempt.amount, shownAttempt.currencySymbol) : '';
 
   const reviewRows = (): DetailItem[] => {
@@ -197,26 +229,41 @@ export default function SendFiatScreen() {
     return rows;
   };
 
+  const startAnother = () => {
+    setRecipient(null);
+    setText('');
+    setAmount('');
+    setNote('');
+    setSubmits(0);
+    reset();
+  };
+  // Not while a transfer is leaving: it is in the record from before its request
+  const notice = sheet === 'pin' ? null : <AttemptNotices open={open} noun="transfer" describe={transferLine} onCheck={check} />;
+
   // Money already on its way is shown before any reason not to send more
   const content = () => {
-    if (state.kind === 'restoring') {
-      return (
-        <Screen header={<ScreenBar title="Send money" onBack={leave} />}>
-          <ListSkeleton variant="list" />
-        </Screen>
-      );
+    if (state.kind === 'sent') {
+      return <SentOutcome details={state.details} transfer={state.transfer} repeated={state.repeated} onDone={leave} />;
     }
-    if (state.kind === 'sent') return <SentOutcome attempt={state.attempt} transfer={state.transfer} onDone={leave} />;
     if (state.kind === 'refused') {
-      return <RefusedOutcome attempt={state.attempt} message={state.message} onEdit={reset} onDone={leave} />;
+      return <RefusedOutcome details={state.details} message={state.message} onEdit={reset} onDone={leave} />;
     }
-    if (state.kind === 'checking') {
+    if (checking) {
+      const { recipientName, recipientUsername, note: sentNote } = checking;
       return (
-        <CheckingOutcome
-          attempt={state.attempt}
+        <AttemptChecking
+          testID="send-checking"
+          noun="transfer"
+          amount={amountShown}
+          rows={[
+            { label: 'To', value: recipientName },
+            ...(recipientUsername ? [{ label: 'Username', value: `@${recipientUsername}` }] : []),
+            ...(sentNote ? [{ label: 'Note', value: sentNote }] : []),
+          ]}
+          sentAt={checking.sentAt}
           onRetry={() => setSheet('pin')}
           onViewTransactions={() => router.push('/transaction/transactions')}
-          onStartNew={() => setSheet('start-new')}
+          onStartAnother={startAnother}
         />
       );
     }
@@ -249,6 +296,7 @@ export default function SendFiatScreen() {
           picks={picks}
           onPick={choosePick}
           offlineError={overviewError}
+          notice={notice}
           onBack={leave}
         />
       );
@@ -310,25 +358,6 @@ export default function SendFiatScreen() {
         onUnknownOutcome={() => setSheet(null)}
         onForgotPin={() => closeSheetThen(() => router.push('/profile/reset-pin'))}
         testID="send-pin"
-      />
-
-      <ConfirmSheet
-        visible={sheet === 'start-new'}
-        onClose={() => setSheet(null)}
-        title="Start a new transfer?"
-        body={`Check your transactions first. If ${amountShown} to ${shownAttempt?.recipientName ?? 'this person'} went through, sending it again pays them twice.`}
-        confirmLabel="Start new transfer"
-        destructive
-        onConfirm={() => {
-          setSheet(null);
-          setRecipient(null);
-          setText('');
-          setAmount('');
-          setNote('');
-          setSubmits(0);
-          reset();
-        }}
-        testID="send-abandon"
       />
     </>
   );

@@ -1,13 +1,20 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { compareAmounts } from '../../ui/amountText.ts';
 import { requestOutcome } from '../../ui/requestError.ts';
 import { isOwnLookup, parseRecipientQuery } from './recipientQuery.ts';
-import { attemptFor, readStoredAttempt, withTimeout, type SendDetails } from './sendAttempt.ts';
 import { amountProblem, maxSendable, toDecimalString, withTwoDecimals } from './sendAmount.ts';
 import { parseMemberBeneficiaries, parseRecentContacts, parseRecipient, parseSentTransfer } from './sendData.ts';
 
 // Run: node --experimental-strip-types --test components/pay/send/send.test.ts
+
+// The app imports without extensions; Node needs them
+registerHooks({
+  resolve: (specifier, context, next) =>
+    next(/^\.\.?\//.test(specifier) && !specifier.endsWith('.ts') ? `${specifier}.ts` : specifier, context),
+});
+const { isSameTransfer, parseTransferAttempt, withTimeout } = await import('./sendAttempt.ts');
 
 const lookup = (text: string, dial: string | null = '+234') => {
   const parsed = parseRecipientQuery(text, dial);
@@ -73,28 +80,21 @@ test('limits and maximum', () => {
   assert.equal(withTwoDecimals('5000.5'), '5000.50');
 });
 
-const details: SendDetails = {
-  userId: 'u1', receiverId: 'r1', recipientName: 'Tunde O***', recipientUsername: 'tunde', amount: '5000.00', currencySymbol: '₦', note: '',
+const attempt = {
+  key: 'key-00001', sentAt: 1000, receiverId: 'r1', recipientName: 'Tunde O***', recipientUsername: 'tunde', amount: '5000.00', currencySymbol: '₦', note: '',
 };
 
-test('the key stays with the transfer and changes with it', () => {
-  let n = 0;
-  const newKey = () => `key-0000${(n += 1)}`;
-  const first = attemptFor(null, details, newKey);
-  assert.equal(attemptFor(first, { ...details }, newKey).idempotencyKey, first.idempotencyKey);
-  for (const change of [{ amount: '5000.01' }, { receiverId: 'r2' }, { note: 'Rent' }, { userId: 'u2' }]) {
-    assert.notEqual(attemptFor(first, { ...details, ...change }, newKey).idempotencyKey, first.idempotencyKey);
+test('another person, amount or note is another transfer', () => {
+  assert.ok(isSameTransfer(attempt, { ...attempt, recipientName: 'Tunde' }));
+  for (const change of [{ amount: '5000.01' }, { receiverId: 'r2' }, { note: 'Rent' }]) {
+    assert.ok(!isSameTransfer(attempt, { ...attempt, ...change }));
   }
 });
 
-test('a stored attempt is read back for its owner only', () => {
-  const attempt = attemptFor(null, details, () => 'key-00001');
-  const stored = JSON.stringify(attempt);
-  assert.deepEqual(readStoredAttempt(stored, 'u1'), attempt);
-  assert.equal(readStoredAttempt(stored, 'u2'), null);
-  assert.equal(readStoredAttempt(stored, ''), null);
-  for (const bad of [null, '', '{', 'null', '[]', '"x"', JSON.stringify({ ...attempt, idempotencyKey: 'x' })]) {
-    assert.equal(readStoredAttempt(bad, 'u1'), null);
+test('a stored transfer is read back whole or not at all', () => {
+  assert.deepEqual(parseTransferAttempt({ ...attempt, pin: '1234' }), attempt);
+  for (const bad of [null, [], 'x', { ...attempt, key: 'x' }, { ...attempt, amount: 5000 }, { ...attempt, sentAt: undefined }, { ...attempt, receiverId: '' }]) {
+    assert.equal(parseTransferAttempt(bad), null);
   }
 });
 

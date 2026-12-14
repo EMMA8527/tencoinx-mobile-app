@@ -15,8 +15,6 @@ import { accountTitle, type Money } from './WithdrawForm';
 interface WithdrawReviewStepProps {
   review: WithdrawReview;
   money: Money;
-  /** Opens the PIN pad straight away: confirming again after an unclear answer. */
-  startWithPin: boolean;
   onBack: () => void;
   onSubmit: (pin: string) => Promise<void>;
   /** The PIN sheet has gone after a request that ended: show its outcome. */
@@ -24,9 +22,9 @@ interface WithdrawReviewStepProps {
 }
 
 /** The last look before money moves, then the PIN. */
-export function WithdrawReviewStep({ review, money, startWithPin, onBack, onSubmit, onSettled }: WithdrawReviewStepProps) {
+export function WithdrawReviewStep({ review, money, onBack, onSubmit, onSettled }: WithdrawReviewStepProps) {
   const { account, quote, feePercent } = review;
-  const [pinOpen, setPinOpen] = useState(startWithPin);
+  const [pinOpen, setPinOpen] = useState(false);
   const [settled, setSettled] = useState(false);
   const isBank = account.kind === 'bank';
 
@@ -79,7 +77,6 @@ export function WithdrawReviewStep({ review, money, startWithPin, onBack, onSubm
           await onSubmit(pin);
           settle();
         }}
-        onUnknownOutcome={settle}
       >
         <Text variant="caption" color="textSecondary" align="center" tabular>
           {`${money(quote.total)} leaves your wallet, with the fee`}

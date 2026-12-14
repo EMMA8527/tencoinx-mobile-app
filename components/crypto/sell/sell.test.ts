@@ -14,10 +14,8 @@ registerHooks({
 
 const { addDecimals, subtractDecimals, percentOf, maxToSell, exactNumber, sellIssue, limitsText } = await import('./sellMath.ts');
 const { describeSale, nextCheckMs, readSale, readSales, readSaleState, readSellQuote } = await import('./sale.ts');
-const { findAttemptedSale, isSameSale, parseAttempt, readSaleFailure } = await import('./saleAttempt.ts');
+const { findAttemptedSale, isSameSale, isPriceMoved, parseAttempt } = await import('./saleAttempt.ts');
 const { sellOptions } = await import('./sellOptions.ts');
-
-const refusal = (message: string, status: number) => Object.assign(new Error(message), { status });
 
 test('adds and subtracts 18-decimal amounts exactly', () => {
   assert.equal(addDecimals('0.1', '0.2'), '0.3');
@@ -153,7 +151,7 @@ test('a quote for another amount, or without its floor, is not shown', () => {
 
 const attempt: SaleAttempt = {
   key: 'k1', token: 'USDT', network: 'tron', networkName: 'Tron', amount: '10.0', minFiatAmount: '15708.72',
-  payoutAccountId: 'p1', payoutLabel: 'GTBank •• 6789', knownReferences: ['QDX-0'], uncertain: true, sentAt: 1000,
+  payoutAccountId: 'p1', payoutLabel: 'GTBank •• 6789', knownReferences: ['QDX-0'], sentAt: 1000,
 };
 
 test('finds the sale an unanswered try made, and only that one', () => {
@@ -165,41 +163,14 @@ test('finds the sale an unanswered try made, and only that one', () => {
   assert.equal(findAttemptedSale(listed({ network: 'BSC' }), attempt), null);
 });
 
-test('no clear answer is never a failure', () => {
-  const aborted = Object.assign(new Error('Aborted'), { name: 'AbortError' });
-  for (const error of [new TypeError('Failed to fetch'), aborted, refusal('Something went wrong. Please try again.', 500), refusal('x', 504), 'odd']) {
-    assert.deepEqual(readSaleFailure(error, null, 0), { kind: 'unknown' });
-  }
-});
-
-test('the key is dropped only when no sale can exist under it', () => {
-  const forget = (error: Error, since: number | null, now = 2000) => {
-    const failure = readSaleFailure(error, since, now);
-    return failure.kind === 'refused' && failure.forget;
-  };
-  const pin = refusal('Incorrect transaction PIN', 401);
-  const low = refusal('Insufficient balance', 400);
-  const ended = refusal('This sale did not go through. Please start a new sale.', 409);
-  const nothingDone = Object.assign(refusal('We cannot place this sale right now.', 503), { code: 'NOTHING_DONE' });
-  assert.equal(forget(pin, null), true);
-  assert.equal(forget(low, null), true);
-  assert.equal(forget(nothingDone, null), true);
-  // After an unanswered try
-  assert.equal(forget(pin, 1000), false);
-  assert.equal(forget(refusal('wait', 429), 1000, 1e9), false);
-  // It speaks of its own request, however long ago the first one was
-  assert.equal(forget(nothingDone, 1000, 1e9), false);
-  assert.equal(forget(low, 1000), false, 'the first try may still be running');
-  assert.equal(forget(low, 1000, 1000 + 6 * 60_000), true);
-  assert.equal(forget(ended, 1000), true);
-  const moved = readSaleFailure(refusal('The price moved: this sale would now pay 1.00 NGN', 409), null, 0);
-  assert.equal(moved.kind === 'refused' && moved.priceMoved, true);
+test('only a moved price asks for a new approval', () => {
+  assert.equal(isPriceMoved('The price moved: this sale would now pay 1.00 NGN'), true);
+  assert.equal(isPriceMoved('Insufficient balance'), false);
 });
 
 test('an attempt survives storage; a damaged one is dropped', () => {
-  assert.deepEqual(parseAttempt(JSON.stringify(attempt)), attempt);
-  assert.equal(parseAttempt('{'), null);
-  assert.equal(parseAttempt(JSON.stringify({ ...attempt, key: undefined })), null);
+  assert.deepEqual(parseAttempt({ ...attempt, uncertain: true }), attempt);
+  assert.equal(parseAttempt({ ...attempt, key: undefined }), null);
   assert.equal(parseAttempt(null), null);
   assert.equal(isSameSale(attempt, { ...attempt, amount: '10' }), true);
   assert.equal(isSameSale(attempt, { ...attempt, amount: '10.1' }), false);

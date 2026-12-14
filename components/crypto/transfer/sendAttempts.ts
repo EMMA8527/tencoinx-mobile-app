@@ -1,56 +1,48 @@
 /**
- * Idempotency keys for crypto sends. Pure, no imports, so
- * `node --experimental-strip-types --test components/crypto/transfer/sendAttempts.test.ts` runs it as is.
- *
- * The server records one withdrawal per key and answers a repeat as it answered the first. So one send (same coin,
- * network, address and amount) keeps one key for every try, and the key is dropped only once that send is settled.
- * A key is kept after a refusal too: a wrong PIN on a retry says nothing about a first try whose answer was lost.
+ * One crypto send, remembered on the phone until its outcome is known, with the key every try at it uses (B335). Pure.
+ * The rules for keeping and dropping the key are in `components/attempts`. A send carries no memo: the server takes none.
  */
+import type { OpenAttempt } from '../../attempts/attemptRules';
+import { compareDecimals, isPlainDecimal } from './transferMath';
 
 export interface SendDetails {
   token: string;
+  /** The network's slug. */
   chain: string;
   address: string;
   amount: string;
 }
 
-export interface SendAttempts {
-  /** The key for this send: the one already used for the same details, or a new one. */
-  keyFor: (details: SendDetails) => string;
-  /** The send is settled (accepted, or recorded as failed): the next one with the same details is a new send. */
-  settle: (details: SendDetails) => void;
+export interface SendAttempt extends SendDetails, OpenAttempt {
+  networkName: string;
 }
 
-const idOf = ({ token, chain, address, amount }: SendDetails): string => JSON.stringify([token, chain, address, amount]);
+/** The 0x families write one address in any mix of cases; everywhere else the case is part of the address. */
+const addressId = (address: string): string => (/^0x/i.test(address) ? address.toLowerCase() : address);
 
-export function createSendAttempts(newKey: () => string): SendAttempts {
-  const open = new Map<string, string>();
-  return {
-    keyFor: (details) => {
-      const id = idOf(details);
-      const key = open.get(id) ?? newKey();
-      open.set(id, key);
-      return key;
-    },
-    settle: (details) => {
-      open.delete(idOf(details));
-    },
-  };
-}
+/** Another coin, network, address or amount is another send, with a key of its own. */
+export const isSameSend = (a: SendDetails, b: SendDetails): boolean =>
+  a.token === b.token && a.chain === b.chain && addressId(a.address) === addressId(b.address) && compareDecimals(a.amount, b.amount) === 0;
 
-/** The server's 409 for a key whose withdrawal was recorded and then failed (`withdrawalReplayFailed`). It needs a new key. */
-const RECORDED_AS_FAILED = 'This withdrawal did not go through. Please start a new withdrawal.';
-
-export function isRecordedAsFailed(error: unknown): boolean {
-  return error instanceof Error && error.message === RECORDED_AS_FAILED;
+/** An attempt as the phone stored it. Null when it cannot be read whole. */
+export function parseSendAttempt(value: unknown): SendAttempt | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { key, sentAt, token, chain, networkName, address, amount } = value as Partial<Record<keyof SendAttempt, unknown>>;
+  if (
+    typeof key !== 'string' || typeof sentAt !== 'number' || typeof token !== 'string' || typeof chain !== 'string' ||
+    typeof networkName !== 'string' || typeof address !== 'string' || typeof amount !== 'string' || !isPlainDecimal(amount)
+  ) {
+    return null;
+  }
+  return { key, sentAt, token, chain, networkName, address, amount };
 }
 
 /**
  * Says what the customer cannot see in the balance refusal: the balance shown does not leave out sends still being
- * confirmed. Everything else goes through untouched, so `PinSheet` can tell a refusal from a lost answer.
+ * confirmed. Everything else goes through untouched.
  */
-export function describeSendError(error: unknown): unknown {
-  return error instanceof Error && error.message === 'Insufficient balance'
+export function describeSendError(error: Error): Error {
+  return error.message === 'Insufficient balance'
     ? new Error('Insufficient balance. Part of it may be held by a send that is still being confirmed.')
     : error;
 }
