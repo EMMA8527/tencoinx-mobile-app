@@ -2,9 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Wallet } from 'lucide-react-native';
-import uuid from 'react-native-uuid';
-import { useCryptoApi } from '@/contexts/app/CryptoApiContext';
 import { useOffline } from '@/hooks/useOffline';
+import { AttemptChecking } from '@/components/attempts/AttemptChecking';
+import { AttemptNotices } from '@/components/attempts/AttemptNotices';
+import { AttemptsPending } from '@/components/attempts/AttemptsPending';
 import { Card } from '@/components/ui/Card';
 import { DetailRows } from '@/components/ui/DetailRows';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -17,46 +18,62 @@ import { ResultState } from '@/components/ui/ResultState';
 import { Screen } from '@/components/ui/Screen';
 import { ScreenBar } from '@/components/ui/ScreenBar';
 import { shortAddress } from '@/components/crypto/transfer/address';
-import {
-  createSendAttempts,
-  describeSendError,
-  isRecordedAsFailed,
-  type SendDetails,
-} from '@/components/crypto/transfer/sendAttempts';
+import { describeSendError, type SendAttempt } from '@/components/crypto/transfer/sendAttempts';
 import { SendForm } from '@/components/crypto/transfer/SendForm';
 import { SendReview } from '@/components/crypto/transfer/SendReview';
 import { TransferGate, useTransferBlock } from '@/components/crypto/transfer/TransferGate';
 import { formatCoinAmount } from '@/components/crypto/transfer/transferMath';
+import { useCryptoSend, type ApprovedSend } from '@/components/crypto/transfer/useCryptoSend';
 import { useSendForm } from '@/components/crypto/transfer/useSendForm';
 import { useReceiveCoins, useSendCoins } from '@/components/crypto/transfer/useTransferData';
 
-/** What the customer approved, fixed when they go to the PIN: a balance refresh must not change it under them. */
-interface ApprovedSend {
-  details: SendDetails;
-  networkName: string;
-}
+const sendTitle = ({ amount, token }: ApprovedSend): string => `${formatCoinAmount(amount)} ${token}`;
+const sendLine = (send: ApprovedSend): string => `${sendTitle(send)} to ${shortAddress(send.address)} on ${send.networkName}`;
 
-/** `accepted`: the server took it. `unknown`: no clear answer, so it may have gone through. */
-type Outcome = 'accepted' | 'unknown';
-
+/** Sends crypto to an address. A send from before that has no answer is shown first, ahead of any reason not to send. */
 export default function SendScreen() {
   const router = useRouter();
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
+  const { attempts, send } = useCryptoSend();
+
+  // Until this phone's record is read, a send from before may still be unanswered
+  if (attempts.status !== 'ready') {
+    return <AttemptsPending status={attempts.status} title="Send crypto" noun="send" onRetry={attempts.retry} onBack={goBack} />;
+  }
+  return <SendSteps open={attempts.open} send={send} goBack={goBack} />;
+}
+
+interface SendStepsProps {
+  open: readonly SendAttempt[];
+  send: ReturnType<typeof useCryptoSend>['send'];
+  goBack: () => void;
+}
+
+type Outcome =
+  /** The server took it. `repeated`: after an earlier try that got no answer. */
+  | { kind: 'accepted'; repeated: boolean }
+  /** No clear answer, so it may have gone through. */
+  | { kind: 'unknown'; attempt: SendAttempt };
+
+function SendSteps({ open, send, goBack }: SendStepsProps) {
+  const router = useRouter();
   const { coinId, symbol } = useLocalSearchParams<{ coinId?: string; symbol?: string }>();
   const block = useTransferBlock('send');
-  const { withdrawCrypto } = useCryptoApi();
 
   const assets = useSendCoins();
   const supported = useReceiveCoins();
   const offline = useOffline(assets.error);
   const form = useSendForm({ coins: assets.coins, supported: supported.coins, initialSymbol: coinId ?? symbol });
 
-  const [step, setStep] = useState<'form' | 'review' | 'result'>('form');
-  const [approved, setApproved] = useState<ApprovedSend | null>(null);
+  // The oldest one without an answer. A copy: it leaves the record as soon as the server settles it
+  const unanswered = open[0];
+  const [step, setStep] = useState<'form' | 'review' | 'result'>(unanswered ? 'result' : 'form');
+  /** What the customer approved, fixed when they go to the PIN: a balance refresh must not change it under them. */
+  const [approved, setApproved] = useState<ApprovedSend | null>(unanswered ?? null);
   const [pinOpen, setPinOpen] = useState(false);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(unanswered ? { kind: 'unknown', attempt: unanswered } : null);
   const forgotPin = useRef(false);
-  const [attempts] = useState(() => createSendAttempts(() => uuid.v4()));
+  const checking = outcome?.kind === 'unknown' ? outcome.attempt : null;
 
   useEffect(() => {
     if (step !== 'review') return undefined;
@@ -69,21 +86,35 @@ export default function SendScreen() {
 
   const askForPin = () => {
     if (!form.details || !form.network) return;
-    setApproved({ details: form.details, networkName: form.network.name });
+    setApproved({ ...form.details, networkName: form.network.name });
+    setOutcome(null);
     setPinOpen(true);
   };
 
-  const send = async (pin: string): Promise<void> => {
+  const check = (attempt: SendAttempt) => {
+    setApproved(attempt);
+    setOutcome({ kind: 'unknown', attempt });
+    setStep('result');
+  };
+  const startAnother = () => {
+    setOutcome(null);
+    setApproved(null);
+    setStep('form');
+  };
+
+  const submit = async (pin: string): Promise<void> => {
     if (!approved) return;
-    const { details } = approved;
-    try {
-      await withdrawCrypto({ idempotencyKey: attempts.keyFor(details), ...details, pin });
-    } catch (error) {
-      if (isRecordedAsFailed(error)) attempts.settle(details);
-      throw describeSendError(error);
+    const result = await send(approved, pin, checking ?? undefined);
+    switch (result.kind) {
+      case 'accepted':
+        setOutcome({ kind: 'accepted', repeated: result.repeated });
+        break;
+      case 'unknown':
+        setOutcome({ kind: 'unknown', attempt: result.attempt });
+        break;
+      case 'refused':
+        throw describeSendError(result.error);
     }
-    attempts.settle(details);
-    setOutcome('accepted');
     setPinOpen(false);
   };
 
@@ -93,7 +124,9 @@ export default function SendScreen() {
       visible={pinOpen}
       onClose={() => setPinOpen(false)}
       onClosed={() => {
-        if (outcome) setStep('result');
+        // Settled by the server's refusal, which the sheet showed: there is nothing left to check
+        if (checking && !open.some(({ key }) => key === checking.key)) startAnother();
+        else if (outcome) setStep('result');
         // The reset screen opens only once the sheet is gone, or it would open underneath it
         if (forgotPin.current) {
           forgotPin.current = false;
@@ -104,61 +137,67 @@ export default function SendScreen() {
         forgotPin.current = true;
         setPinOpen(false);
       }}
-      title="Confirm send"
-      amount={approved ? `${formatCoinAmount(approved.details.amount)} ${approved.details.token}` : undefined}
-      recipient={approved ? `To ${shortAddress(approved.details.address)} on ${approved.networkName}` : undefined}
-      onSubmit={send}
-      onUnknownOutcome={() => {
-        setOutcome('unknown');
-        setPinOpen(false);
-      }}
+      title={checking ? 'Try this send again' : 'Confirm send'}
+      amount={approved ? sendTitle(approved) : undefined}
+      recipient={approved ? `To ${shortAddress(approved.address)} on ${approved.networkName}` : undefined}
+      onSubmit={submit}
       testID="send-pin"
     />
   );
 
   if (step === 'result' && approved && outcome) {
-    const { details, networkName } = approved;
-    const toHistory = {
-      label: 'View transactions',
-      onPress: () => router.replace({ pathname: '/transaction/transactions', params: { category: 'crypto' } }),
-    };
+    const { address, networkName } = approved;
+    const toHistory = () => router.replace({ pathname: '/transaction/transactions', params: { category: 'crypto' } });
+    const rows = [
+      { label: 'To', value: address },
+      { label: 'Network', value: networkName },
+    ];
     return (
       <>
-        <ResultState
-          key="result"
-          testID="send-result"
-          status="pending"
-          title={outcome === 'accepted' ? 'Send in progress' : "We're checking your send"}
-          amount={`${formatCoinAmount(details.amount)} ${details.token}`}
-          body={
-            outcome === 'accepted'
-              ? `It still has to be confirmed on ${networkName}. Follow it in your transactions.`
-              : "We didn't get an answer, so it may have gone through. Look in your transactions first. If it isn't there, try again here: this send can't go out twice."
-          }
-          primary={toHistory}
-          secondary={
-            outcome === 'accepted'
-              ? { label: 'Done', onPress: goBack }
-              : { label: 'Try again', onPress: () => setPinOpen(true) }
-          }
-        >
-          <DetailRows
-            rows={[
-              { label: 'To', value: details.address },
-              { label: 'Network', value: networkName },
-            ]}
+        {outcome.kind === 'unknown' ? (
+          <AttemptChecking
+            key="result"
+            testID="send-checking"
+            noun="send"
+            amount={sendTitle(approved)}
+            rows={rows}
+            sentAt={outcome.attempt.sentAt}
+            onRetry={() => setPinOpen(true)}
+            onViewTransactions={toHistory}
+            onStartAnother={startAnother}
           />
-        </ResultState>
+        ) : (
+          <ResultState
+            key="result"
+            testID="send-result"
+            status="pending"
+            title="Send in progress"
+            amount={sendTitle(approved)}
+            body={
+              outcome.repeated
+                ? 'This is the send you tried before. It goes out once, however many times you tried. Follow it in your transactions.'
+                : `It still has to be confirmed on ${networkName}. Follow it in your transactions.`
+            }
+            primary={{ label: 'View transactions', onPress: toHistory }}
+            secondary={{ label: 'Done', onPress: goBack }}
+          >
+            <DetailRows rows={rows} />
+          </ResultState>
+        )}
         {pinSheet}
       </>
     );
   }
+
+  // Not while a send is leaving: it is in the record from before its request
+  const notices = pinOpen ? null : <AttemptNotices open={open} noun="send" describe={sendLine} onCheck={check} />;
 
   // Only before the review: a refreshed balance or a switch turned off must not take the PIN sheet or the outcome away
   if (step === 'form' && (block || assets.coins.length === 0)) {
     const loadError = assets.error && !assets.isFetching ? assets.error : null;
     return (
       <Screen header={<ScreenBar title="Send crypto" onBack={goBack} />} testID="send-screen">
+        {notices}
         {block ? (
           <TransferGate kind="send" block={block} />
         ) : loadError ? (
@@ -212,14 +251,17 @@ export default function SendScreen() {
           onBack={goBack}
           onReview={() => setStep('review')}
           notice={
-            offline ? (
-              <OfflineBanner error={assets.error} message="You're offline. Connect to the internet to send." />
-            ) : assets.error ? (
-              <ErrorBanner
-                message="We couldn't refresh your balance, so it may be out of date."
-                onRetry={() => void assets.refetch()}
-              />
-            ) : null
+            <>
+              {offline ? (
+                <OfflineBanner error={assets.error} message="You're offline. Connect to the internet to send." />
+              ) : assets.error ? (
+                <ErrorBanner
+                  message="We couldn't refresh your balance, so it may be out of date."
+                  onRetry={() => void assets.refetch()}
+                />
+              ) : null}
+              {notices}
+            </>
           }
         />
       )}

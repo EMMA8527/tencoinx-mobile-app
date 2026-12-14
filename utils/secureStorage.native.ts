@@ -23,6 +23,8 @@ function fallbackWarn(e: unknown) {
 }
 
 const secureStorage: SecureStorageApi = {
+  getItemOrThrow: async (key) => (await EncryptedStorage.getItem(key)) ?? null,
+  setItemOrThrow: (key, value) => EncryptedStorage.setItem(key, value),
   getItem: async (key) => {
     try {
       return (await EncryptedStorage.getItem(key)) ?? null;

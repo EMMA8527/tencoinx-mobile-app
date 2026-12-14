@@ -21,7 +21,7 @@ import { isRefusal, useBuyFlow } from '@/components/crypto/buy/useBuyFlow';
 import { useBuyOrder, usePendingOrders } from '@/components/crypto/buy/useBuyOrders';
 import { useBuyQuote } from '@/components/crypto/buy/useBuyQuote';
 import { useNow } from '@/components/crypto/buy/useNow';
-import { finalizeAmount } from '@/components/ui/amountText';
+import { finalizeAmount, isPositiveAmount } from '@/components/ui/amountText';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { InfoLine } from '@/components/ui/InfoLine';
 import { PinSheet } from '@/components/ui/PinSheet';
@@ -42,6 +42,8 @@ import { useOffline } from '@/hooks/useOffline';
 
 const TRADES_ROUTE = '/transaction/transactions?category=trade';
 const DEFAULT_COIN = 'USDT';
+/** The platform's maximum is 0, so the server refuses every amount (B333). */
+const BUYS_CLOSED = "Buying crypto isn't open right now. Try again later.";
 
 /**
  * Buy crypto. The customer places an order, then pays it by bank transfer to the account the server returns; the fiat
@@ -84,11 +86,12 @@ export default function BuyScreen() {
   }, [assets.data, symbol, coinId]);
   const chain = asset?.blockchains.find((item) => item.blockchain === chainId) ?? asset?.blockchains[0] ?? null;
 
-  const min = limitText(platformStatus.cryptoBuyMin);
-  const max = limitText(platformStatus.cryptoBuyMax);
+  const min = limitText('min', platformStatus.cryptoBuyMin);
+  const max = limitText('max', platformStatus.cryptoBuyMax);
   const issue = amountIssue(amount, min, max);
   const fiat = (value: string) => formatFiat(value, currency.symbol);
   const typed = finalizeAmount(amount);
+  const buysClosed = max !== null && !isPositiveAmount(max);
   // Not priced when it could not be bought: every price opens an order with the payment partner
   const { state: quote, refresh } = useBuyQuote(
     issue === null && asset && chain && verified && paused === null && (onForm || view?.kind === 'review')
@@ -279,10 +282,14 @@ export default function BuyScreen() {
             amount={amount}
             onChangeAmount={setAmount}
             limits={
-              min && max ? `From ${fiat(min)} to ${fiat(max)}` : min ? `At least ${fiat(min)}` : max ? `Up to ${fiat(max)}` : undefined
+              buysClosed
+                ? BUYS_CLOSED
+                : min && max ? `From ${fiat(min)} to ${fiat(max)}` : min ? `At least ${fiat(min)}` : max ? `Up to ${fiat(max)}` : undefined
             }
             amountError={
-              issue === 'below' && min
+              buysClosed && issue !== 'empty'
+                ? BUYS_CLOSED
+                : issue === 'below' && min
                 ? `The least you can buy is ${fiat(min)}.`
                 : issue === 'above' && max
                   ? `The most you can buy at once is ${fiat(max)}.`

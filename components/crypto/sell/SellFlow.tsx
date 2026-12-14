@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Landmark, Plus } from 'lucide-react-native';
+import { ArrowUpRight, Landmark, Plus } from 'lucide-react-native';
 import { usePayoutAccounts } from '@/components/pay/methods/usePayout';
 import type { PayoutAccount } from '@/components/pay/methods/payoutAccount';
 import { useStepBack } from '@/components/pay/methods/useStepBack';
@@ -29,11 +29,11 @@ import { requestErrorText, requestOutcome } from '@/components/ui/requestError';
 import { useOffline } from '@/hooks/useOffline';
 import { CryptoLogo } from '@/utils/crypto';
 import { CoinMark } from '../transfer/CoinMark';
-import { formatCoinAmount } from '../transfer/transferMath';
+import { availableText, compareDecimals, formatCoinAmount, outgoingNote } from '../transfer/transferMath';
 import { SellReview } from './SellReview';
 import { COUNTRY_BLOCK, SellGate, nothingToSell } from './SellGate';
 import { isCountryRefusal, type SellQuote } from './sale';
-import type { SaleDetails } from './saleAttempt';
+import type { SaleAttempt, SaleDetails } from './saleAttempt';
 import { limitsText, maxToSell, percentOf, sellIssue } from './sellMath';
 import type { SellOption } from './sellOptions';
 import type { PlaceSaleResult } from './usePlaceSale';
@@ -45,7 +45,7 @@ export interface SellFlowProps {
   wantedSymbol?: string;
   place: (details: SaleDetails, pin: string) => Promise<PlaceSaleResult>;
   onPlaced: (reference: string) => void;
-  onUnknown: () => void;
+  onUnknown: (attempt: SaleAttempt) => void;
   onLeave: () => void;
 }
 
@@ -95,7 +95,7 @@ export function SellFlow({ wantedSymbol, place, onPlaced, onUnknown, onLeave }: 
     ? sellIssue(amount, {
         symbol: option.symbol,
         networkName: option.networkName,
-        balance: option.balance,
+        available: option.available,
         fee: knownFee,
         worth: worth ?? null,
         limits,
@@ -181,7 +181,7 @@ export function SellFlow({ wantedSymbol, place, onPlaced, onUnknown, onLeave }: 
       setForgotPin(false);
       router.push('/profile/reset-pin');
     } else if (result?.kind === 'placed') onPlaced(result.reference);
-    else if (result?.kind === 'unknown') onUnknown();
+    else if (result?.kind === 'unknown') onUnknown(result.attempt);
   };
 
   const bar = <ScreenBar title="Sell crypto" onBack={onLeave} />;
@@ -250,7 +250,13 @@ export function SellFlow({ wantedSymbol, place, onPlaced, onUnknown, onLeave }: 
     );
   }
 
-  const balanceText = balanceVisible ? `${formatCoinAmount(option.balance)} ${option.symbol}` : '••••••';
+  const sellableText = balanceVisible ? `${formatCoinAmount(option.available)} ${option.symbol}` : '••••••';
+  const hasAvailable = compareDecimals(option.available, '0') === 1;
+  const outgoing = outgoingNote(option, {
+    symbol: option.symbol,
+    networkName: option.networkName,
+    balanceHidden: !balanceVisible,
+  });
 
   const typed = isPositiveAmount(amount);
   const missing = errorSignal > 0 && !typed ? 'Enter how much you want to sell.' : undefined;
@@ -287,12 +293,13 @@ export function SellFlow({ wantedSymbol, place, onPlaced, onUnknown, onLeave }: 
             leading={<CoinMark uri={logoOf(option)} name={option.symbol} />}
             title={option.symbol}
             subtitle={`On ${option.networkName}`}
-            value={balanceText}
-            subValue="Balance"
+            value={sellableText}
+            subValue="Available"
             onPress={() => setPicker('coin')}
-            accessibilityLabel={`Selling ${option.name} on ${option.networkName}. Balance ${balanceVisible ? balanceText : 'hidden'}. Change coin or network`}
+            accessibilityLabel={`Selling ${option.name} on ${option.networkName}. ${balanceVisible ? `${sellableText} available` : 'Balance hidden'}. Change coin or network`}
           />
         </ListGroup>
+        {outgoing ? <InfoLine icon={ArrowUpRight} text={outgoing} testID="sell-outgoing" /> : null}
 
         <Card style={styles.amount}>
           <AmountField
@@ -303,26 +310,28 @@ export function SellFlow({ wantedSymbol, place, onPlaced, onUnknown, onLeave }: 
             maxDecimals={option.decimals}
             currencySymbol={option.symbol}
             balance={knownFee ? `Network fee about ${formatCoinAmount(knownFee)} ${option.symbol}` : undefined}
-            onMax={knownFee ? () => chooseAmount(maxToSell(option.balance, knownFee, option.decimals)) : undefined}
+            onMax={knownFee && hasAvailable ? () => chooseAmount(maxToSell(option.available, knownFee, option.decimals)) : undefined}
             maxAccessibilityLabel="Sell the most you can, after the network fee"
             detail={limitsText(limits)}
             error={issue ?? missing}
           />
-          <View style={styles.percents}>
-            {PERCENTS.map((percent) => {
-              const part = percentOf(option.balance, percent, option.decimals);
-              return (
-                <FilterChip
-                  key={percent}
-                  label={`${percent}%`}
-                  role="button"
-                  selected={part !== null && part === amount}
-                  onPress={() => chooseAmount(part)}
-                  accessibilityLabel={`Sell ${percent} percent of your balance`}
-                />
-              );
-            })}
-          </View>
+          {hasAvailable ? (
+            <View style={styles.percents}>
+              {PERCENTS.map((percent) => {
+                const part = percentOf(option.available, percent, option.decimals);
+                return (
+                  <FilterChip
+                    key={percent}
+                    label={`${percent}%`}
+                    role="button"
+                    selected={part !== null && part === amount}
+                    onPress={() => chooseAmount(part)}
+                    accessibilityLabel={`Sell ${percent} percent of what's available`}
+                  />
+                );
+              })}
+            </View>
+          ) : null}
         </Card>
         {fee.kind === 'unknown' ? (
           <InfoLine text="We can't estimate the network fee right now. It is added on top of the amount, so leave some of your balance for it." />
@@ -401,7 +410,7 @@ export function SellFlow({ wantedSymbol, place, onPlaced, onUnknown, onLeave }: 
         items={coins.options}
         keyOf={({ id }) => id}
         titleOf={({ symbol, networkName }) => `${symbol} on ${networkName}`}
-        subtitleOf={({ symbol, balance }) => (balanceVisible ? `${formatCoinAmount(balance)} ${symbol}` : '••••••')}
+        subtitleOf={(item) => availableText(item, item.symbol, !balanceVisible)}
         leadingOf={(item) => <CoinMark uri={logoOf(item)} name={item.symbol} />}
         keywordsOf={({ name }) => name}
         selectedKey={option.id}

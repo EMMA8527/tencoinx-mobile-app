@@ -293,9 +293,12 @@ export function amountIssue(amount: string, min: string | null, max: string | nu
   return null;
 }
 
-/** A platform limit (a JSON number) as a decimal string. Null when it is not a usable limit. */
-export function limitText(limit: number): string | null {
-  if (!Number.isFinite(limit) || limit <= 0) return null;
+/**
+ * A platform limit (a JSON number) as a decimal string. Null while the settings have not loaded, and for a minimum of 0,
+ * which asks for nothing. A maximum of 0 is a limit, as on the server (B333): no buy goes through.
+ */
+export function limitText(kind: 'min' | 'max', limit: number): string | null {
+  if (!Number.isFinite(limit) || limit < 0 || (kind === 'min' && limit === 0)) return null;
   const value = String(limit);
   return PLAIN_DECIMAL.test(value) ? value : null;
 }

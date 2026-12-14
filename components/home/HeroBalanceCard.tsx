@@ -4,8 +4,10 @@ import { ChartPie, ChevronRight, Eye, EyeOff } from 'lucide-react-native';
 import { useTheme } from '@/contexts/ThemeContext';
 import { layout, radii } from '@/constants/layout';
 import { ChangePill } from '@/components/ui/ChangePill';
+import { unpricedNote } from '@/components/assets/holdings';
 import { HeroCard } from '@/components/ui/HeroCard';
 import { IconButton } from '@/components/ui/IconButton';
+import { InfoLine } from '@/components/ui/InfoLine';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Sparkline } from '@/components/ui/Sparkline';
@@ -22,6 +24,8 @@ export interface HeroBalanceCardProps {
   fiatDisplay: string | null;
   /** The fiat wallet's dollar value, shown as "≈ $46.44" under it; `null` hides the line. */
   fiatUsd: number | null;
+  /** Held coins with no price. They are not in the total, and the card says so. */
+  unpricedCount: number;
   /** 24h change of the portfolio and of the crypto side; `null` hides them (no data). */
   totalChange24h: number | null;
   cryptoChange24h: number | null;
@@ -48,6 +52,7 @@ export function HeroBalanceCard({
   cryptoUsd,
   fiatDisplay,
   fiatUsd,
+  unpricedCount,
   totalChange24h,
   cryptoChange24h,
   series,
@@ -61,6 +66,7 @@ export function HeroBalanceCard({
 
   const usd = (value: number | null, mask: string): string =>
     hidden ? mask : value === null ? '–' : formatUsdValue(value);
+  const leftOut = unpricedNote(unpricedCount);
   const figure = usd(totalUsd, MASK);
   const spoken = hidden
     ? 'Total balance hidden'
@@ -122,6 +128,11 @@ export function HeroBalanceCard({
           </View>
           <Sparkline data={hidden ? [] : series} variant="hero" animate style={styles.chart} />
         </View>
+        {leftOut && totalUsd !== null ? (
+          <View style={styles.leftOut}>
+            <InfoLine tone="warning" text={leftOut} testID="home-unpriced" />
+          </View>
+        ) : null}
       </View>
 
       <View style={[styles.split, { borderTopColor: colors.border }]}>
@@ -243,6 +254,7 @@ const styles = StyleSheet.create({
   changeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, minHeight: 24 },
   // 150 x 64, running across the right of the card beside the figure
   chart: { width: 150, height: 64 },
+  leftOut: { marginTop: 8 },
   split: { flexDirection: 'row', borderTopWidth: layout.hairline },
   half: { flex: 1, minWidth: 0, paddingHorizontal: layout.heroPadding, paddingVertical: layout.cardPadding, gap: 2 },
   rule: { width: layout.hairline, marginVertical: layout.cardPadding },

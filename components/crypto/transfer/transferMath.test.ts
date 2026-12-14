@@ -3,12 +3,14 @@ import test from 'node:test';
 import {
   amountIssue,
   approxUsd,
+  availableText,
   brokenUsdLimit,
   compareDecimals,
   feeIssue,
   formatCoinAmount,
   isPlainDecimal,
   normalizeAmount,
+  outgoingNote,
   readSendQuote,
 } from './transferMath.ts';
 
@@ -63,6 +65,12 @@ test('limits that have not loaded block nothing', () => {
   assert.equal(brokenUsdLimit('0.01', usdt, { min: 0, max: Number.POSITIVE_INFINITY }), null);
 });
 
+test('a maximum of 0 is a limit, a minimum of 0 is none', () => {
+  const usdt = { balance: '10', balanceInUsd: '10' };
+  assert.equal(brokenUsdLimit('0.01', usdt, { min: 0, max: 0 }), 'above-max');
+  assert.equal(brokenUsdLimit('0.01', usdt, { min: 0, max: 5 }), null);
+});
+
 test('comparison holds to the 18th decimal', () => {
   assert.equal(compareDecimals('1.000000000000000001', '1'), 1);
   assert.equal(compareDecimals('1.50', '1.5'), 0);
@@ -73,7 +81,7 @@ test('comparison holds to the 18th decimal', () => {
 const rules = {
   symbol: 'USDT',
   networkName: 'Tron',
-  balance: '120.5',
+  available: '120.5',
   worth: { balance: '120.5', balanceInUsd: '120.5' },
   limits: { min: 1, max: 100 },
 };
@@ -82,11 +90,29 @@ test('an amount is checked against the balance, then the limits', () => {
   assert.equal(amountIssue('', rules), null);
   assert.equal(amountIssue('0.', rules), null);
   assert.equal(amountIssue('50', rules), null);
-  assert.equal(amountIssue('120.500000000000000001', rules), 'You have 120.5 USDT on Tron.');
-  assert.equal(amountIssue('121', { ...rules, balanceHidden: true }), 'This is more than your USDT on Tron.');
+  assert.equal(amountIssue('120.500000000000000001', rules), 'You have 120.5 USDT available on Tron.');
+  assert.equal(amountIssue('121', { ...rules, balanceHidden: true }), 'This is more than your available USDT on Tron.');
   assert.equal(amountIssue('0.4', rules), 'The smallest send is $1. This is about $0.40.');
   assert.equal(amountIssue('110', rules), 'The most you can send at once is $100. This is about $110.00.');
   assert.equal(amountIssue('0.4', { ...rules, worth: null }), null);
+  const closed = { ...rules, worth: null, limits: { min: 0, max: 0 } };
+  assert.equal(amountIssue('1', closed), "Sending crypto isn't open right now. Try again later.");
+  assert.equal(amountIssue('', closed), null);
+});
+
+test('what is on its way out is said, exactly, and only when there is some', () => {
+  const coin = { symbol: 'USDT', networkName: 'Tron', balanceHidden: false };
+  const note = (balance: string, available: string, hidden = false) =>
+    outgoingNote({ balance, available }, { ...coin, balanceHidden: hidden });
+  assert.equal(note('20.25', '15'), "5.25 USDT is on its way out, so it isn't counted here.");
+  assert.equal(note('3.000000000000000001', '3'), "0.000000000000000001 USDT is on its way out, so it isn't counted here.");
+  assert.equal(note('1250', '0.5'), "1,249.5 USDT is on its way out, so it isn't counted here.");
+  assert.equal(note('5', '0.00'), 'All your USDT on Tron is on its way out.');
+  assert.equal(note('20.25', '15', true), "Some of your USDT on Tron is on its way out, so it isn't counted here.");
+  for (const [balance, available] of [['5', '5.00'], ['5', '6'], ['0', '0'], ['x', '1']] as const) assert.equal(note(balance, available), null);
+  assert.equal(availableText({ balance: '20.25', available: '15' }, 'USDT', false), 'Available 15 USDT, 5.25 on its way out');
+  assert.equal(availableText({ balance: '5', available: '5' }, 'USDT', false), 'Available 5 USDT');
+  assert.equal(availableText({ balance: '20.25', available: '15' }, 'USDT', true), 'Available •••• USDT');
 });
 
 const answer = { fee: 1, feeExact: '1.2', feeToken: 'USDT', feeInUsdExact: '1.2', receiveAmountExact: '48.8' };
@@ -101,9 +127,9 @@ test('the estimate is read from its exact strings, or not at all', () => {
 
 test('a fee that eats the amount blocks; a fee in another coin only warns', () => {
   const quote = { fee: '1.2', feeToken: 'USDT', feeInUsd: '1.2', receives: '48.8' };
-  const context = { symbol: 'USDT', networkName: 'Tron', feeTokenBalance: '0' };
+  const context = { symbol: 'USDT', networkName: 'Tron', feeTokenAvailable: '0' };
   assert.equal(feeIssue(quote, context), null);
   assert.equal(feeIssue({ ...quote, receives: '0' }, context)?.kind, 'error');
   assert.equal(feeIssue({ ...quote, feeToken: 'TRX', receives: '50' }, context)?.kind, 'warning');
-  assert.equal(feeIssue({ ...quote, feeToken: 'TRX', receives: '50' }, { ...context, feeTokenBalance: '1.2' }), null);
+  assert.equal(feeIssue({ ...quote, feeToken: 'TRX', receives: '50' }, { ...context, feeTokenAvailable: '1.2' }), null);
 });

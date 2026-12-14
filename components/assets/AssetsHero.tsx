@@ -9,6 +9,7 @@ import { InfoLine } from '@/components/ui/InfoLine';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Text } from '@/components/ui/Text';
 import { formatUsdValue } from '@/utils/portfolio';
+import { unpricedNote } from './holdings';
 
 export interface AssetsHeroProps {
   /** First load with nothing cached: the skeleton in the same layout. */
@@ -28,16 +29,11 @@ const MASK = '••••••';
 /** Shrinks the figure by length so it never wraps (display is capped at 1.15 text scaling as well). */
 const displaySize = (text: string): number => (text.length > 13 ? 20 : text.length > 11 ? 24 : 26);
 
-function unpricedNote(count: number): string {
-  return count === 1
-    ? "1 coin has no price yet, so it isn't in this total."
-    : `${count} coins have no price yet, so they aren't in this total.`;
-}
-
 /** The one hero of the Assets tab: the server's total in USD with its 24h move. Fiat and crypto follow, apart. */
 export function AssetsHero({ loading, totalUsd, change24h, unpricedCount, hidden, onToggleHidden }: AssetsHeroProps) {
   if (loading) return <AssetsHeroSkeleton />;
 
+  const leftOut = unpricedNote(unpricedCount);
   const figure = hidden ? MASK : totalUsd === null ? '–' : formatUsdValue(totalUsd);
   const spoken = hidden
     ? 'Total value hidden'
@@ -84,7 +80,7 @@ export function AssetsHero({ loading, totalUsd, change24h, unpricedCount, hidden
         {totalUsd === null && !hidden ? (
           <InfoLine text="The total can't be worked out right now. Your wallets are below." />
         ) : null}
-        {unpricedCount > 0 ? <InfoLine tone="warning" text={unpricedNote(unpricedCount)} /> : null}
+        {leftOut ? <InfoLine tone="warning" text={leftOut} /> : null}
       </View>
     </HeroCard>
   );

@@ -1,11 +1,14 @@
 /** A reply that was not a success. `status` tells a refusal (4xx) from a server that failed part-way (5xx). */
 export class ApiError extends Error {
   readonly status: number;
+  /** The server's own name for this refusal ("NOTHING_DONE"), when it sent one. */
+  readonly code: string | undefined;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code;
   }
 }
 

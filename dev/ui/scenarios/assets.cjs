@@ -30,6 +30,12 @@ const many = withAssets([
   asset('MOON', 'Moonshot', '5000.00000000', '0.00'),
   asset('DOGE', 'Dogecoin', '0', '0.00'),
 ]);
+// What a server since B326 sends: it names the coin without a price, and its own zero means nothing
+const unpriced = withAssets([
+  { ...asset('BTC', 'Bitcoin', '0.15650000', '10520.40'), hasPrice: true },
+  { ...asset('MOON', 'Moonshot', '5000.00000000', '0'), hasPrice: false },
+  { ...asset('USDT', 'Tether', '20.25000000', '20.25'), hasPrice: true },
+]);
 const noCrypto = withAssets([], { crypto: { assets: [], balanceInUsd: '0.00', balanceInLocal: null } });
 const noRate = { data: { ...overview, total: { balanceInUsd: null, balanceInLocal: null }, exchangeRate: null, wallet: { ...overview.wallet, balanceInUsd: null } } };
 
@@ -94,7 +100,14 @@ module.exports = {
         await page.getByLabel('Search coins').last().fill('sol');
       },
     },
+    // ---- A coin with no price ----
+    { name: 'home-noprice-dark', route: '/', height: 1250, api: { 'GET /user/overview': unpriced } },
+    { name: 'home-noprice-light-375', route: '/', dark: false, width: 375, height: 1250, api: { 'GET /user/overview': unpriced } },
+    { name: 'home-noprice-hidden-dark', route: '/', height: 1250, storage: { tcx_balance_visible: 'false' }, api: { 'GET /user/overview': unpriced } },
+    { name: 'home-priced-dark', route: '/', height: 1250 },
+    { name: 'assets-noprice-light', route: '/', act: openAssets, dark: false, api: { 'GET /user/overview': unpriced } },
     // ---- Coin detail ----
+    { name: 'coin-noprice-light', route: '/crypto/coin-detail?assetId=MOON', dark: false, height: 900, api: { 'GET /user/overview': unpriced, 'GET /crypto/transactions': { data: { items: [] } } } },
     { name: 'coin-dark', route: '/crypto/coin-detail?symbol=BTC&coinId=BTC', height: 1250 },
     { name: 'coin-light', route: '/crypto/coin-detail?symbol=BTC&coinId=BTC', dark: false, height: 1250 },
     { name: 'coin-dark-375', route: '/crypto/coin-detail?symbol=BTC&coinId=BTC', width: 375, height: 1250 },

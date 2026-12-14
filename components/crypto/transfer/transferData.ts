@@ -25,8 +25,10 @@ export interface ReceiveCoin {
 export interface SendNetwork {
   slug: string;
   name: string;
-  /** Plain decimal string, up to 18 decimals. Sends still being confirmed are not taken off it. */
+  /** All that is held there. Plain decimal string, up to 18 decimals; sends on their way out are still in it. */
   balance: string;
+  /** What can be sent or sold now: the balance less what is on its way out. The balance itself on an older server. */
+  available: string;
 }
 
 export interface SendCoin {
@@ -83,7 +85,10 @@ export function readSendCoins(data: unknown): SendCoin[] {
       const slug = textOf(chain.name);
       const balance = textOf(chain.balance);
       if (!slug || !balance || !isPlainDecimal(balance)) return [];
-      return [{ slug, name: textOf(chain.chainName) ?? slug, balance }];
+      const available = textOf(chain.available);
+      return [
+        { slug, name: textOf(chain.chainName) ?? slug, balance, available: available && isPlainDecimal(available) ? available : balance },
+      ];
     });
     return networks.length === 0 ? [] : [{ symbol, name: textOf(asset.name) ?? symbol, decimals, networks }];
   });

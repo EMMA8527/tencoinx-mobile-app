@@ -36,8 +36,8 @@ export const sameCoin = (walletSymbol: string, coinSymbol: string): boolean => {
 };
 
 /**
- * The server values a coin it has no price for at 0 and does not flag it. A held coin worth 0 is therefore "no price
- * yet", unless a market price says the balance really is dust.
+ * For an older server, which values a coin it has no price for at 0 and does not flag it. A held coin worth 0 is then
+ * "no price yet", unless a market price says the balance really is dust.
  */
 export function isUnpriced(quantity: number, valueUsd: number, marketPrice: number | null): boolean {
   if (!(quantity > 0) || valueUsd > 0) return false;
@@ -54,6 +54,18 @@ const toNumber = (value: string): number => {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
 };
+
+/**
+ * What a wallet line is worth in US dollars; null when the coin has no price, which is not the same as worth nothing.
+ * The server says which (B326); an older one leaves it to `isUnpriced`.
+ */
+export function assetValueUsd(asset: CryptoWalletAsset, marketPrice: number | null): number | null {
+  const quantity = toNumber(asset.balance);
+  const valueUsd = toNumber(asset.balanceInUsd);
+  if (!(quantity > 0)) return valueUsd;
+  const priced = asset.hasPrice ?? !isUnpriced(quantity, valueUsd, marketPrice);
+  return priced ? valueUsd : null;
+}
 
 /** The market coin for a wallet token: the exact ticker first, then the ticker behind a test-network prefix. O(1). */
 function lookup(byTicker: ReadonlyMap<string, MarketCoin>, symbol: string): MarketCoin | null {
@@ -74,12 +86,11 @@ export function buildHoldings(assets: readonly CryptoWalletAsset[], market: read
     const quantity = toNumber(asset.balance);
     if (!(quantity > 0)) continue;
     const coin = lookup(byTicker, asset.tokenSymbol);
-    const valueUsd = toNumber(asset.balanceInUsd);
     holdings.push({
       symbol: asset.tokenSymbol,
       name: asset.tokenName || asset.tokenSymbol,
       quantity: asset.balance,
-      valueUsd: isUnpriced(quantity, valueUsd, coin?.price ?? null) ? null : valueUsd,
+      valueUsd: assetValueUsd(asset, coin?.price ?? null),
       change24h: coin?.change24h ?? null,
     });
   }
@@ -94,6 +105,14 @@ export function buildHoldings(assets: readonly CryptoWalletAsset[], market: read
 
 export const countUnpriced = (holdings: readonly AssetHolding[]): number =>
   holdings.reduce((count, holding) => (holding.valueUsd === null ? count + 1 : count), 0);
+
+/** Under a total, when it leaves coins out. Null when it leaves out none. */
+export function unpricedNote(count: number): string | null {
+  if (count === 0) return null;
+  return count === 1
+    ? "1 coin has no price yet, so it isn't in this total."
+    : `${count} coins have no price yet, so they aren't in this total.`;
+}
 
 /** Case-insensitive match on the name or the ticker. An empty query matches everything. */
 export function matchesHolding(holding: AssetHolding, query: string): boolean {

@@ -1,4 +1,5 @@
 const { me, overview } = require('../fixtures.cjs');
+const { fullPhone, never, restart, sameRequest } = require('../attempts.cjs');
 
 const recipient = {
   id: '01a25550-7f69-731c-8d11-705c22f5f9b5', uid: 'TCX-8F3K2Q', username: 'tundeo', firstName: 'Tunde', lastName: 'O***', otherName: null,
@@ -48,7 +49,8 @@ const lostThenReplayed = ({ body, count }) => {
   return count === 2 ? refuse(401, 'Incorrect transaction PIN') : sent;
 };
 const retry = async (page) => { await pay(page); await page.getByTestId('send-checking-primary').click(); await page.waitForTimeout(900); await enterPin(page); await enterPin(page); };
-const unresolved = { idempotencyKey: '0193b6a2-6f1e-7c3a-9d4e-2b8f5a1c7e90', userId: 'u1', receiverId: recipient.id, recipientName: 'Tunde O***', recipientUsername: 'tundeo', amount: '5000.00', currencySymbol: '₦', note: '' };
+const another = async (page) => { await page.getByTestId('send-checking-another').click(); await page.waitForTimeout(900); };
+const unresolved = { tcx_open_transfers_u1: [{ key: '0193b6a2-6f1e-7c3a-9d4e-2b8f5a1c7e90', sentAt: Date.parse('2026-12-12T13:03:00Z'), receiverId: 'c3', recipientName: 'Kemi A***', recipientUsername: 'kemi_ade', amount: '7500.00', currencySymbol: '₦', note: '' }] };
 
 module.exports = {
   api: {
@@ -81,7 +83,12 @@ module.exports = {
     { name: 'sent-light', route: '/pay/send-fiat', dark: false, act: pay },
     { name: 'checking-dark', route: '/pay/send-fiat', api: { [SEND]: refuse(504, undefined) }, act: pay },
     { name: 'retry-replayed', route: '/pay/send-fiat', api: { [SEND]: lostThenReplayed }, act: retry },
-    { name: 'restored-start-new', route: '/pay/send-fiat', storage: { tcx_unresolved_send: unresolved }, act: (page) => page.getByTestId('send-start-new').click() },
+    { name: 'restored-light', route: '/pay/send-fiat', dark: false, storage: unresolved },
+    { name: 'restored-another-dark', route: '/pay/send-fiat', storage: unresolved, act: another },
+    { name: 'restored-another-light', route: '/pay/send-fiat', dark: false, storage: unresolved, act: another },
+    { name: 'restarted-retry-dark', route: '/pay/send-fiat', api: { [SEND]: sameRequest(sent) }, act: async (page) => { await pay(page); await restart(page); await page.getByTestId('send-checking-primary').click(); await page.waitForTimeout(900); await enterPin(page); } },
+    { name: 'restarted-typed-again-dark', route: '/pay/send-fiat', api: { [SEND]: sameRequest(sent) }, act: async (page) => { await pay(page); await restart(page); await another(page); await pay(page); } },
+    { name: 'not-saved-light', route: '/pay/send-fiat', dark: false, api: { [SEND]: never }, act: async (page) => { await toPin(page); await fullPhone(page); await enterPin(page); } },
     { name: 'paused-dark', route: '/pay/send-fiat', api: { 'GET /platform/settings': settings({ fiatSendEnabled: false }) } },
     { name: 'unverified-light', route: '/pay/send-fiat', dark: false, api: { 'GET /user/me': { ...me, profile: { ...me.profile, identityVerified: false, kycStatus: 'pending' } } } },
   ],

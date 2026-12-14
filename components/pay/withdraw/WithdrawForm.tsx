@@ -32,6 +32,8 @@ interface WithdrawFormProps {
   currencySymbol: string;
   currencyCode: string;
   money: Money;
+  /** Above the form. */
+  notice?: React.ReactNode;
   onBack: () => void;
 }
 
@@ -39,7 +41,7 @@ const iconOf = ({ kind }: PayoutAccount) => (kind === 'bank' ? Landmark : Smartp
 export const accountTitle = ({ providerName, maskedNumber }: PayoutAccount) => `${providerName} ${maskedNumber}`;
 
 /** How much, and to which saved account. */
-export function WithdrawForm({ withdrawal, rules, currencySymbol, currencyCode, money, onBack }: WithdrawFormProps) {
+export function WithdrawForm({ withdrawal, rules, currencySymbol, currencyCode, money, notice, onBack }: WithdrawFormProps) {
   const router = useRouter();
   const { balanceVisible } = useTheme();
   const { overviewError } = useApi();
@@ -79,6 +81,7 @@ export function WithdrawForm({ withdrawal, rules, currencySymbol, currencyCode, 
         }
       >
         <OfflineBanner error={overviewError ?? listError} message="You're offline. You can withdraw when you're back online." />
+        {notice}
         <AmountField
           value={withdrawal.amount}
           onChangeValue={withdrawal.changeAmount}

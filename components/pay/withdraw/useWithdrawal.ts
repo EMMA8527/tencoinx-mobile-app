@@ -1,21 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import uuid from 'react-native-uuid';
 import { useQueryClient } from '@tanstack/react-query';
-import { requestErrorText, requestOutcome } from '@/components/ui/requestError';
+import { createShelf, sendAttempt } from '@/components/attempts/attemptShelf';
+import { useAttempts } from '@/components/attempts/useAttempts';
+import { requestErrorText } from '@/components/ui/requestError';
 import { finalizeAmount } from '@/components/ui/amountText';
 import { OVERVIEW_QUERY_KEY } from '@/contexts/ApiContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { usePayApi } from '@/contexts/app/PayApiContext';
 import { ApiError } from '@/services/apiError';
 import { useRemoteConfig } from '@/contexts/RemoteConfigContext';
 import type { PlatformStatus } from '@/types/platform';
+import secureStorage from '@/utils/secureStorage';
 import { newlyAdded, type PayoutAccount } from '../methods/payoutAccount';
 import { usePayoutAccounts, usePayoutCountry } from '../methods/usePayout';
-import {
-  attemptFor,
-  isPinRefusal,
-  refusalSettles,
-  type WithdrawAttempt,
-} from './withdrawAttempt';
+import { isPinRefusal, isSameWithdrawal, parseWithdrawAttempt, type WithdrawAttempt, type WithdrawDetails } from './withdrawAttempt';
 import {
   amountProblem,
   largestWithdrawal,
@@ -24,6 +23,8 @@ import {
   type WithdrawLimits,
   type WithdrawQuote,
 } from './withdrawMath';
+
+const shelf = createShelf<WithdrawAttempt>(secureStorage, parseWithdrawAttempt);
 
 const FALLBACK_REFUSAL = 'This withdrawal was not accepted. Check the details and try again.';
 
@@ -34,19 +35,36 @@ export interface WithdrawReview {
   feePercent: number;
 }
 
+/** `details` are kept here because a withdrawal from an earlier visit has no review behind it. */
 export type WithdrawOutcome =
-  | { kind: 'sent' }
+  /** `repeated`: after an earlier try that got no answer. */
+  | { kind: 'sent'; details: WithdrawDetails; repeated: boolean }
   /** No clear answer: it may or may not exist. `note` is what the server said about a later try. */
-  | { kind: 'checking'; note?: string }
-  | { kind: 'refused'; message: string };
+  | { kind: 'checking'; details: WithdrawAttempt; note?: string }
+  | { kind: 'refused'; details: WithdrawDetails; message: string };
 
 /** The context fills in a 0% fee and no maximum until the settings load. That 0 is not a fee anyone set. */
 function loadedFeePercent(status: PlatformStatus): number | null {
   return Number.isFinite(status.fiatWithdrawMax) ? status.fiatWithdrawFeePercent : null;
 }
 
+function newAttempt({ quote, account, feePercent }: WithdrawReview, currencySymbol: string): WithdrawAttempt {
+  const { amount, fee, total } = quote;
+  const { id: accountId, providerName, maskedNumber } = account;
+  const accountLabel = `${providerName} ${maskedNumber}`;
+  return { key: String(uuid.v4()), sentAt: 0, amount, fee, total, feePercent, accountId, accountLabel, currencySymbol };
+}
+
+/** The customer's withdrawals without an answer, read from this phone. */
+export function useOpenWithdrawals() {
+  const { user, userProfile } = useAuth();
+  const userId = user?.id ?? userProfile?.id ?? null;
+  const slot = userId === null ? null : `tcx_open_withdrawals_${userId}`;
+  return { slot, attempts: useAttempts(shelf, slot) };
+}
+
 /** Everything behind the withdraw screen: the form, its live figures, and the one request that moves money. */
-export function useWithdrawal() {
+export function useWithdrawal(slot: string, currencySymbol: string) {
   const { payData, payWithdraw } = usePayApi();
   const { platformStatus, refetchPlatformStatus } = useRemoteConfig();
   const { rules } = usePayoutCountry();
@@ -58,8 +76,6 @@ export function useWithdrawal() {
   const [preparing, setPreparing] = useState(false);
   const [prepareError, setPrepareError] = useState<string | null>(null);
   const [review, setReview] = useState<WithdrawReview | null>(null);
-  const [outcome, setOutcome] = useState<WithdrawOutcome | null>(null);
-  const attempt = useRef<WithdrawAttempt | null>(null);
   const preparingRef = useRef(false);
 
   const { accounts } = saved;
@@ -112,7 +128,6 @@ export function useWithdrawal() {
       }
       // With a changed fee the form now shows the new figures, and why they do not fit
       if (amountProblem(confirmed, balance, limits, wholeUnits)) return;
-      setOutcome(null);
       setReview({ account, quote: confirmed, feePercent: percent });
     } finally {
       preparingRef.current = false;
@@ -121,40 +136,42 @@ export function useWithdrawal() {
   };
 
   /**
-   * Sends the withdrawal. Resolves once there is something to tell the customer (`outcome`); rejects for the PIN sheet
-   * to handle: a PIN refusal stays on the pad, an unknown outcome closes it.
+   * Sends what was reviewed, or `repeat`, an open withdrawal, again. Resolves with what to tell the customer; rejects
+   * for the PIN sheet to show: a PIN refusal, or a withdrawal this phone could not store.
    */
-  const submit = async (pin: string): Promise<void> => {
-    if (!review) return;
-    const { quote: approved, account: target } = review;
-    const current = attemptFor(attempt.current, approved.amount, target.id, () => String(uuid.v4()));
-    attempt.current = current;
-    try {
-      await payWithdraw({ idempotencyKey: current.key, amount: approved.amount, payoutAccountId: target.id, pin });
-      attempt.current = null;
-      setOutcome({ kind: 'sent' });
-    } catch (error) {
-      if (requestOutcome(error) === 'unknown') {
-        attempt.current = { ...current, unanswered: true };
-        setOutcome({ kind: 'checking' });
+  const submit = async (pin: string, repeat?: WithdrawAttempt): Promise<WithdrawOutcome> => {
+    const fresh = repeat ?? (review ? newAttempt(review, currencySymbol) : null);
+    if (!fresh) throw new Error('Go back and check the withdrawal first.');
+    const result = await sendAttempt({
+      shelf,
+      slot,
+      noun: 'withdrawal',
+      fresh,
+      same: isSameWithdrawal,
+      repeatOf: repeat?.key,
+      now: Date.now,
+      // From the attempt, never from the form: the server refuses a key whose details changed
+      send: ({ key, amount: approved, accountId }) =>
+        payWithdraw({ idempotencyKey: key, amount: approved, payoutAccountId: accountId, pin }),
+    });
+    switch (result.kind) {
+      case 'accepted':
+        return { kind: 'sent', details: fresh, repeated: result.repeated };
+      case 'unknown':
         void queryClient.invalidateQueries({ queryKey: OVERVIEW_QUERY_KEY });
         void queryClient.invalidateQueries({ queryKey: ['api', 'pay-transactions'] });
-        throw error;
-      }
-      const message = requestErrorText(error, FALLBACK_REFUSAL);
-      if (isPinRefusal(message, error instanceof ApiError ? error.status : undefined)) throw error;
-      if (refusalSettles(current, message)) {
-        attempt.current = null;
-        setOutcome({ kind: 'refused', message });
-      } else {
-        setOutcome({ kind: 'checking', note: message });
+        return { kind: 'checking', details: result.attempt };
+      case 'refused': {
+        const { error, attempt, settled } = result;
+        const message = requestErrorText(error, FALLBACK_REFUSAL);
+        if (isPinRefusal(message, error instanceof ApiError ? error.status : undefined)) throw error;
+        return settled ? { kind: 'refused', details: attempt, message } : { kind: 'checking', details: attempt, note: message };
       }
     }
   };
 
   const editAgain = () => {
     setReview(null);
-    setOutcome(null);
   };
 
   return {
@@ -176,7 +193,6 @@ export function useWithdrawal() {
     prepareError,
     prepare,
     review,
-    outcome,
     submit,
     editAgain,
   };

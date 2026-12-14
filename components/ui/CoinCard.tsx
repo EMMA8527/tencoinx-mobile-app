@@ -161,6 +161,8 @@ function MoverChange({ change }: { change: number | null }) {
 const styles = StyleSheet.create({
   card: { flex: 1, minWidth: 0 },
   content: {
+    // As tall as its neighbours when a line is missing (a coin with no price has no change)
+    flexGrow: 1,
     borderRadius: radii.card,
     borderWidth: layout.hairline,
     padding: layout.cardPadding,

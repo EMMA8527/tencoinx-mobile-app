@@ -134,15 +134,17 @@ export function useNetworkFee(option: SellOption | null): NetworkFee {
   const { estimateWithdrawFee } = useCryptoApi();
   const wallet = useDepositWallet(option?.slug ?? null, option !== null);
   const address = wallet.data?.address ?? null;
+  // An estimate needs an amount: the whole balance stands in while all of it is on its way out
+  const estimateFor = option && (compareDecimals(option.available, '0') === 1 ? option.available : option.balance);
   const query = useQuery({
-    queryKey: ['crypto-sell-fee', option?.symbol, option?.slug, option?.balance, address],
+    queryKey: ['crypto-sell-fee', option?.symbol, option?.slug, estimateFor, address],
     queryFn: async () => {
-      if (!option || !address) return null;
+      if (!option || !address || estimateFor === null) return null;
       const answer: unknown = await estimateWithdrawFee({
         token: option.symbol,
         chain: option.slug,
         address,
-        amount: option.balance,
+        amount: estimateFor,
       });
       return readFee(answer, option.symbol);
     },

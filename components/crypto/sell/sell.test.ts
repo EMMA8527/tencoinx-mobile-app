@@ -14,10 +14,8 @@ registerHooks({
 
 const { addDecimals, subtractDecimals, percentOf, maxToSell, exactNumber, sellIssue, limitsText } = await import('./sellMath.ts');
 const { describeSale, nextCheckMs, readSale, readSales, readSaleState, readSellQuote } = await import('./sale.ts');
-const { findAttemptedSale, isSameSale, parseAttempt, readSaleFailure } = await import('./saleAttempt.ts');
+const { findAttemptedSale, isSameSale, isPriceMoved, parseAttempt } = await import('./saleAttempt.ts');
 const { sellOptions } = await import('./sellOptions.ts');
-
-const refusal = (message: string, status: number) => Object.assign(new Error(message), { status });
 
 test('adds and subtracts 18-decimal amounts exactly', () => {
   assert.equal(addDecimals('0.1', '0.2'), '0.3');
@@ -64,7 +62,7 @@ test('an amount a JSON number cannot hold is refused, never rounded', () => {
 
 test('sellIssue says why, in the order the customer can fix it', () => {
   const rules = {
-    symbol: 'USDT', networkName: 'Tron', balance: '20.25', fee: '1.1', balanceHidden: false,
+    symbol: 'USDT', networkName: 'Tron', available: '20.25', fee: '1.1', balanceHidden: false,
     worth: { balance: '20.25', balanceInUsd: '20.25' }, limits: { min: 5, max: 15 },
   };
   assert.equal(sellIssue('', rules), null);
@@ -80,6 +78,11 @@ test('sellIssue says why, in the order the customer can fix it', () => {
   assert.equal(sellIssue('20.25', { ...rules, fee: null, worth: null }), null);
   assert.equal(limitsText({ min: 5, max: 5000 }), 'Sell $5 to $5,000 at a time');
   assert.equal(limitsText({ min: 0, max: Infinity }), undefined);
+  // A maximum of 0 refuses every sale, as the server does; no price is needed to say so
+  const closed = { ...rules, worth: null, limits: { min: 0, max: 0 } };
+  assert.match(sellIssue('1', closed) ?? '', /isn't open right now/);
+  assert.equal(sellIssue('', closed), null);
+  assert.match(limitsText(closed.limits) ?? '', /isn't open right now/);
 });
 
 const ALL: Record<SaleState, { status: string; settled: boolean }> = {
@@ -148,7 +151,7 @@ test('a quote for another amount, or without its floor, is not shown', () => {
 
 const attempt: SaleAttempt = {
   key: 'k1', token: 'USDT', network: 'tron', networkName: 'Tron', amount: '10.0', minFiatAmount: '15708.72',
-  payoutAccountId: 'p1', payoutLabel: 'GTBank •• 6789', knownReferences: ['QDX-0'], uncertain: true, sentAt: 1000,
+  payoutAccountId: 'p1', payoutLabel: 'GTBank •• 6789', knownReferences: ['QDX-0'], sentAt: 1000,
 };
 
 test('finds the sale an unanswered try made, and only that one', () => {
@@ -160,37 +163,14 @@ test('finds the sale an unanswered try made, and only that one', () => {
   assert.equal(findAttemptedSale(listed({ network: 'BSC' }), attempt), null);
 });
 
-test('no clear answer is never a failure', () => {
-  const aborted = Object.assign(new Error('Aborted'), { name: 'AbortError' });
-  for (const error of [new TypeError('Failed to fetch'), aborted, refusal('Something went wrong. Please try again.', 500), refusal('x', 504), 'odd']) {
-    assert.deepEqual(readSaleFailure(error, null, 0), { kind: 'unknown' });
-  }
-});
-
-test('the key is dropped only when no sale can exist under it', () => {
-  const forget = (error: Error, since: number | null, now = 2000) => {
-    const failure = readSaleFailure(error, since, now);
-    return failure.kind === 'refused' && failure.forget;
-  };
-  const pin = refusal('Incorrect transaction PIN', 401);
-  const low = refusal('Insufficient balance', 400);
-  const ended = refusal('This sale did not go through. Please start a new sale.', 409);
-  assert.equal(forget(pin, null), true);
-  assert.equal(forget(low, null), true);
-  // After an unanswered try
-  assert.equal(forget(pin, 1000), false);
-  assert.equal(forget(refusal('wait', 429), 1000, 1e9), false);
-  assert.equal(forget(low, 1000), false, 'the first try may still be running');
-  assert.equal(forget(low, 1000, 1000 + 6 * 60_000), true);
-  assert.equal(forget(ended, 1000), true);
-  const moved = readSaleFailure(refusal('The price moved: this sale would now pay 1.00 NGN', 409), null, 0);
-  assert.equal(moved.kind === 'refused' && moved.priceMoved, true);
+test('only a moved price asks for a new approval', () => {
+  assert.equal(isPriceMoved('The price moved: this sale would now pay 1.00 NGN'), true);
+  assert.equal(isPriceMoved('Insufficient balance'), false);
 });
 
 test('an attempt survives storage; a damaged one is dropped', () => {
-  assert.deepEqual(parseAttempt(JSON.stringify(attempt)), attempt);
-  assert.equal(parseAttempt('{'), null);
-  assert.equal(parseAttempt(JSON.stringify({ ...attempt, key: undefined })), null);
+  assert.deepEqual(parseAttempt({ ...attempt, uncertain: true }), attempt);
+  assert.equal(parseAttempt({ ...attempt, key: undefined }), null);
   assert.equal(parseAttempt(null), null);
   assert.equal(isSameSale(attempt, { ...attempt, amount: '10' }), true);
   assert.equal(isSameSale(attempt, { ...attempt, amount: '10.1' }), false);
@@ -198,11 +178,11 @@ test('an attempt survives storage; a damaged one is dropped', () => {
 
 test('only balances on networks the platform sells on are offered', () => {
   const coins = [
-    { symbol: 'BTC', name: 'Bitcoin', decimals: 8, networks: [{ slug: 'bitcoin', name: 'Bitcoin', balance: '1' }] },
+    { symbol: 'BTC', name: 'Bitcoin', decimals: 8, networks: [{ slug: 'bitcoin', name: 'Bitcoin', balance: '1', available: '1' }] },
     { symbol: 'USDT', name: 'Tether', decimals: 6, networks: [
-      { slug: 'tron', name: 'Tron', balance: '5' },
-      { slug: 'bsc', name: 'BNB Smart Chain', balance: '20.25' },
-      { slug: 'ethereum', name: 'Ethereum', balance: '9' },
+      { slug: 'tron', name: 'Tron', balance: '5', available: '5' },
+      { slug: 'bsc', name: 'BNB Smart Chain', balance: '20.25', available: '20.25' },
+      { slug: 'ethereum', name: 'Ethereum', balance: '9', available: '9' },
     ] },
   ];
   const trade = [{ symbol: 'usdt', name: 'Tether', decimals: 6, blockchains: [
@@ -210,4 +190,7 @@ test('only balances on networks the platform sells on are offered', () => {
     { blockchain: 'BEP20', displayName: 'BNB Smart Chain' },
   ] }];
   assert.deepEqual(sellOptions(coins, trade).map((o) => [o.id, o.quoteNetwork]), [['USDT:bsc', 'BEP20'], ['USDT:tron', 'TRON']]);
+  // All of it on its way out: still listed, after what can be sold now
+  const held = coins.map((coin) => ({ ...coin, networks: coin.networks.map((n) => (n.slug === 'bsc' ? { ...n, available: '0' } : n)) }));
+  assert.deepEqual(sellOptions(held, trade).map((o) => [o.id, o.balance, o.available]), [['USDT:tron', '5', '5'], ['USDT:bsc', '20.25', '0']]);
 });

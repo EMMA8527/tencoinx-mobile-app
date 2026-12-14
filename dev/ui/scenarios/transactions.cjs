@@ -36,6 +36,10 @@ const cryptoItems = [
   crypto({ id: 'c2', reference: 'CD-55AB10', type: 'deposit', txType: 'incoming', title: 'Deposit BTC', tokenSymbol: 'BTC', amount: '0.00210000', networkFee: null, direction: 'credit', blockchain: 'btc', blockchainName: 'Bitcoin', createdAt: hoursAgo(26), explorerUrl: null, txHash: 'f'.repeat(64), hash: 'f'.repeat(64) }),
   crypto({ id: 'c3', reference: 'CW-77ZZ00', status: 'processing', statusLabel: 'Processing', confirmed: false, createdAt: hoursAgo(3), hasReceipt: false }),
 ];
+const BASE_HASH = `0x${'9d4c'.repeat(16)}`;
+// The app knows neither chain: the server has an explorer for the first and none for the second
+const onBase = crypto({ reference: 'CW-BASE01', blockchain: 'base', blockchainName: 'Base', txHash: BASE_HASH, hash: BASE_HASH, explorerUrl: `https://basescan.org/tx/${BASE_HASH}` });
+const onCelo = crypto({ reference: 'CW-CELO01', blockchain: 'celo', blockchainName: 'Celo', txHash: BASE_HASH, hash: BASE_HASH, explorerUrl: null });
 const cryptoPage = (items) => ({ data: { items, total: items.length, page: 1, limit: 20, totalPages: 1 } });
 
 const trade = (over) => ({
@@ -67,6 +71,8 @@ module.exports = {
     'GET /pay/transactions/WD-00AA11': { data: moneyItems[3] },
     'GET /pay/transactions/DP-ODD001': { data: moneyItems[5] },
     'GET /crypto/transactions/CW-31TT90': { data: cryptoItems[0] },
+    'GET /crypto/transactions/CW-BASE01': { data: onBase },
+    'GET /crypto/transactions/CW-CELO01': { data: onCelo },
   },
   shots: [
     { name: 'list-money-dark', route: '/transaction/transactions' },
@@ -85,6 +91,8 @@ module.exports = {
     { name: 'detail-money-failed-375', route: '/pay/fiat-receipt?txId=WD-00AA11', width: 375, height: 1000 },
     { name: 'detail-money-unknown-status', route: '/pay/fiat-receipt?reference=DP-ODD001', height: 1000 },
     { name: 'detail-crypto', route: '/transaction/crypto-transaction-detail?reference=CW-31TT90', height: 1200 },
+    { name: 'detail-crypto-base-light', route: '/transaction/crypto-transaction-detail?reference=CW-BASE01', dark: false, height: 1200 },
+    { name: 'detail-crypto-nolink-dark', route: '/transaction/crypto-transaction-detail?reference=CW-CELO01', height: 1200 },
     { name: 'detail-trade-awaiting', route: '/transaction/trade-transaction-detail?reference=BUY-8K2P31', height: 1200 },
     { name: 'detail-trade-refunded', route: '/transaction/trade-transaction-detail?reference=SELL-REFUND', height: 1200 },
     { name: 'detail-loading', route: '/pay/fiat-receipt?reference=WD-7F3K29', api: { 'GET /pay/transactions/WD-7F3K29': 'loading' } },

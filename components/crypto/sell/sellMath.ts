@@ -8,6 +8,7 @@ import {
   brokenUsdLimit,
   compareDecimals,
   formatCoinAmount,
+  overAvailable,
   type CoinWorth,
   type UsdLimits,
 } from '../transfer/transferMath';
@@ -69,9 +70,9 @@ function cutToNumber(value: Scaled): Scaled {
   return { units: value.units / 10n ** BigInt(dropped), decimals: value.decimals - dropped };
 }
 
-/** `percent` (a whole number) of the balance, rounded down to the coin's decimals. Null when it comes to nothing. */
-export function percentOf(balance: string, percent: number, decimals: number): string | null {
-  const value = parse(balance);
+/** `percent` (a whole number) of what is available, rounded down to the coin's decimals. Null when it comes to nothing. */
+export function percentOf(available: string, percent: number, decimals: number): string | null {
+  const value = parse(available);
   if (!value) return null;
   const part = { units: value.units * BigInt(percent), decimals: value.decimals + 2 };
   const result = cutToNumber(cutDecimals(part, decimals));
@@ -79,11 +80,11 @@ export function percentOf(balance: string, percent: number, decimals: number): s
 }
 
 /**
- * The most that can be sold: the balance less the network fee, which the server adds on top of the amount (B26).
+ * The most that can be sold: what is available less the network fee, which the server adds on top of the amount (B26).
  * Null when the fee takes all of it.
  */
-export function maxToSell(balance: string, fee: string, decimals: number): string | null {
-  const left = subtractDecimals(balance, fee);
+export function maxToSell(available: string, fee: string, decimals: number): string | null {
+  const left = subtractDecimals(available, fee);
   return left === null ? null : percentOf(left, 100, decimals);
 }
 
@@ -112,8 +113,14 @@ const usd = (value: number): string =>
 
 const isSet = (limit: number): boolean => Number.isFinite(limit) && limit > 0;
 
-/** The platform's limits on one sale, in words. Undefined when none is set or known. */
+const SALES_CLOSED = "Selling crypto isn't open right now. Try again later.";
+
+/**
+ * The platform's limits on one sale, in words. Undefined when none is set or known. A maximum of 0 lets no sale
+ * through, as on the server (B333).
+ */
 export function limitsText({ min, max }: UsdLimits): string | undefined {
+  if (max === 0) return SALES_CLOSED;
   if (isSet(min) && isSet(max)) return `Sell ${usd(min)} to ${usd(max)} at a time`;
   if (isSet(min)) return `The smallest sale is ${usd(min)}`;
   return isSet(max) ? `Sell up to ${usd(max)} at a time` : undefined;
@@ -122,7 +129,8 @@ export function limitsText({ min, max }: UsdLimits): string | undefined {
 export interface SellRules {
   symbol: string;
   networkName: string;
-  balance: string;
+  /** What can be sold from this network now. */
+  available: string;
   /** The server's estimate, in the coin sold. Null while unknown: the server then decides. */
   fee: string | null;
   /** Null when the server has no price for the coin. */
@@ -134,15 +142,13 @@ export interface SellRules {
 /** Why this amount cannot be sold, in words for the customer. Null when it can, or while nothing is typed. */
 export function sellIssue(amount: string, rules: SellRules): string | null {
   if (compareDecimals(amount, '0') !== 1) return null;
-  const { symbol, networkName, balance, fee } = rules;
-  if (compareDecimals(amount, balance) === 1) {
-    return rules.balanceHidden
-      ? `This is more than your ${symbol} on ${networkName}.`
-      : `You have ${formatCoinAmount(balance)} ${symbol} on ${networkName}.`;
-  }
+  // Needs no price: the server sells nothing above 0
+  if (rules.limits.max === 0) return SALES_CLOSED;
+  const { symbol, available, fee } = rules;
+  if (compareDecimals(amount, available) === 1) return overAvailable(rules);
   if (exactNumber(amount) === null) return 'This amount has too many digits. Use fewer decimals.';
   const total = fee === null ? null : addDecimals(amount, fee);
-  if (fee !== null && total !== null && compareDecimals(total, balance) === 1) {
+  if (fee !== null && total !== null && compareDecimals(total, available) === 1) {
     return `Leave about ${formatCoinAmount(fee)} ${symbol} for the network fee. Max does this for you.`;
   }
   const broken = rules.worth ? brokenUsdLimit(amount, rules.worth, rules.limits) : null;

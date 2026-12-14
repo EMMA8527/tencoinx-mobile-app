@@ -36,6 +36,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Text } from "@/components/ui/Text";
 import { TransactionShortcuts, type TransactionShortcut } from "@/components/ui/TransactionShortcuts";
+import { assetValueUsd } from "@/components/assets/holdings";
 import { HeroBalanceCard } from "@/components/home/HeroBalanceCard";
 import { HomeHeader, type KycState } from "@/components/home/HomeHeader";
 import { PromoCard } from "@/components/home/PromoCard";
@@ -141,12 +142,15 @@ export default function HomeScreen() {
 
   const holdings: Holding[] = useMemo(
     () =>
-      walletAssets.map((asset) => ({
-        valueUsd: Number(asset.balanceInUsd) || 0,
-        change24h: tickerFor(asset.tokenSymbol)?.change24h ?? null,
-      })),
+      walletAssets.flatMap((asset) => {
+        const changes = tickerFor(asset.tokenSymbol);
+        const valueUsd = assetValueUsd(asset, changes?.price ?? null);
+        return valueUsd === null ? [] : [{ valueUsd, change24h: changes?.change24h ?? null }];
+      }),
     [walletAssets, tickerFor],
   );
+  // Coins with no price are in no total: they are counted, so the card can say so
+  const unpricedCount = walletAssets.length - holdings.length;
 
   const totalUsd = overview?.total?.balanceInUsd == null ? null : Number(overview.total.balanceInUsd);
   // The fiat wallet in its own currency (₦71,000.00), formatted from the balance string, with its dollar value beside it
@@ -280,6 +284,7 @@ export default function HomeScreen() {
           cryptoUsd={cryptoUsd}
           fiatDisplay={fiatDisplay}
           fiatUsd={fiatUsd}
+          unpricedCount={unpricedCount}
           totalChange24h={totalChange24h}
           cryptoChange24h={cryptoChange24h}
           series={heroSeries}
@@ -377,7 +382,8 @@ export default function HomeScreen() {
           <CardRow>
             {walletAssets.slice(0, CARDS_PER_ROW).map((asset) => {
               const changes = tickerFor(asset.tokenSymbol);
-              const value = formatUsdValue(Number(asset.balanceInUsd) || 0);
+              const valueUsd = assetValueUsd(asset, changes?.price ?? null);
+              const value = valueUsd === null ? "No price yet" : formatUsdValue(valueUsd);
               return (
                 <CoinCard
                   key={asset.tokenSymbol}
@@ -392,7 +398,7 @@ export default function HomeScreen() {
                   accessibilityLabel={
                     hidden
                       ? `${asset.tokenName} wallet, balance hidden`
-                      : `${asset.tokenName} wallet, ${formatHolding(asset.balance)} ${asset.tokenSymbol}, worth ${value}`
+                      : `${asset.tokenName} wallet, ${formatHolding(asset.balance)} ${asset.tokenSymbol}, ${valueUsd === null ? "no price yet" : `worth ${value}`}`
                   }
                   onPress={() => go(`/crypto/coin-detail?assetId=${encodeURIComponent(asset.tokenSymbol)}`)}
                 />

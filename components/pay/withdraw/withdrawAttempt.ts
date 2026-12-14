@@ -1,38 +1,42 @@
 /**
- * What happens around one `POST /pay/withdraw`: which idempotency key it carries and what a
- * refusal means for it. Pure. The server answers a repeat with the same key with the first result and moves no
- * money again, so the key must survive every retry of the same withdrawal whose outcome is not known.
- * No imports, so `node --experimental-strip-types --test components/pay/withdraw/withdrawAttempt.test.ts` runs it as is.
+ * One naira withdrawal, remembered on the phone until its outcome is known, with the key every try at it uses (B335).
+ * Pure. The rules for keeping and dropping the key are in `components/attempts`.
  */
+import type { OpenAttempt } from '../../attempts/attemptRules';
 
-export interface WithdrawAttempt {
-  key: string;
+export interface WithdrawDetails {
+  /** As approved: "5000.00". */
   amount: string;
   accountId: string;
-  /** A request with this key got no clear answer, so the withdrawal may already exist. */
-  unanswered: boolean;
+  /** "GTBank •• 4821" */
+  accountLabel: string;
+  fee: string;
+  total: string;
+  feePercent: number;
+  currencySymbol: string;
 }
 
-/** The attempt to send: the previous one while it is for the same money to the same account, otherwise a new one. */
-export function attemptFor(
-  previous: WithdrawAttempt | null,
-  amount: string,
-  accountId: string,
-  newKey: () => string,
-): WithdrawAttempt {
-  if (previous && previous.amount === amount && previous.accountId === accountId) return previous;
-  return { key: newKey(), amount, accountId, unanswered: false };
-}
+export interface WithdrawAttempt extends WithdrawDetails, OpenAttempt {}
 
-/** The server's 409s for a key whose withdrawal was recorded and then failed, or was refused and released. */
-const DID_NOT_GO_THROUGH = /did not go through/i;
+/** Another amount or account is another withdrawal, with a key of its own. Amounts always carry two decimals. */
+export const isSameWithdrawal = (a: WithdrawDetails, b: WithdrawDetails): boolean => a.amount === b.amount && a.accountId === b.accountId;
 
-/**
- * Whether a refusal settles the attempt. After an unanswered request it does only when the server says that withdrawal
- * did not go through: any other refusal (a limit, a lock) is about this try and says nothing about the first one.
- */
-export function refusalSettles(attempt: WithdrawAttempt, message: string): boolean {
-  return !attempt.unanswered || DID_NOT_GO_THROUGH.test(message);
+const AMOUNT = /^\d+(?:\.\d+)?$/;
+
+/** An attempt as the phone stored it. Null when it cannot be read whole. */
+export function parseWithdrawAttempt(value: unknown): WithdrawAttempt | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { key, sentAt, amount, accountId, accountLabel, fee, total, feePercent, currencySymbol } = value as Partial<
+    Record<keyof WithdrawAttempt, unknown>
+  >;
+  if (
+    typeof key !== 'string' || typeof sentAt !== 'number' || typeof amount !== 'string' || !AMOUNT.test(amount) ||
+    typeof accountId !== 'string' || typeof accountLabel !== 'string' || typeof fee !== 'string' || typeof total !== 'string' ||
+    typeof feePercent !== 'number' || typeof currencySymbol !== 'string'
+  ) {
+    return null;
+  }
+  return { key, sentAt, amount, accountId, accountLabel, fee, total, feePercent, currencySymbol };
 }
 
 /**

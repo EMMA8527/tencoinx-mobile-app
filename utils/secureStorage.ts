@@ -11,7 +11,15 @@
  * for the shared type. It keeps values in memory only — data does NOT
  * persist across restarts.
  */
-export interface SecureStorageApi {
+
+/** What a customer's money depends on: these reject when the phone's own storage fails, and never fall back to memory. */
+export interface DurableStorage {
+  getItemOrThrow(key: string): Promise<string | null>;
+  setItemOrThrow(key: string, value: string): Promise<void>;
+}
+
+/** `getItem` and `setItem` never reject: without the phone's storage they use memory, which a restart empties. */
+export interface SecureStorageApi extends DurableStorage {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
   removeItem(key: string): Promise<void>;
@@ -20,7 +28,13 @@ export interface SecureStorageApi {
 
 const memory = new Map<string, string>();
 
+const noStorage = async (): Promise<never> => {
+  throw new Error('This platform has no lasting storage');
+};
+
 const secureStorage: SecureStorageApi = {
+  getItemOrThrow: noStorage,
+  setItemOrThrow: noStorage,
   getItem: async (key) => (memory.has(key) ? memory.get(key)! : null),
   setItem: async (key, value) => {
     memory.set(key, value);

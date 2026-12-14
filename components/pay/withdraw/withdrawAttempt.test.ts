@@ -1,28 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { attemptFor, isPinRefusal, refusalSettles } from './withdrawAttempt.ts';
+import { isPinRefusal, isSameWithdrawal, parseWithdrawAttempt } from './withdrawAttempt.ts';
 
 // Run: node --experimental-strip-types --test components/pay/withdraw/withdrawAttempt.test.ts
 
-const keys = () => {
-  let next = 0;
-  return () => `key-${(next += 1)}`;
+const attempt = {
+  key: 'k1', sentAt: 1000, amount: '5000.00', accountId: 'a', accountLabel: 'GTBank •• 4821', fee: '50.00', total: '5050.00', feePercent: 1, currencySymbol: '₦',
 };
 
-test('a retry of the same withdrawal keeps its key; another amount or account gets a new one', () => {
-  const newKey = keys();
-  const first = attemptFor(null, '5000.00', 'a', newKey);
-  assert.equal(attemptFor({ ...first, unanswered: true }, '5000.00', 'a', newKey).key, first.key);
-  assert.notEqual(attemptFor(first, '5000.01', 'a', newKey).key, first.key);
-  assert.notEqual(attemptFor(first, '5000.00', 'b', newKey).key, first.key);
+test('another amount or account is another withdrawal; a new fee is not', () => {
+  assert.equal(isSameWithdrawal(attempt, { ...attempt, fee: '75.00', total: '5075.00', feePercent: 1.5 }), true);
+  assert.equal(isSameWithdrawal(attempt, { ...attempt, amount: '5000.01' }), false);
+  assert.equal(isSameWithdrawal(attempt, { ...attempt, accountId: 'b' }), false);
 });
 
-test('after no answer, only "did not go through" settles the attempt', () => {
-  const attempt = attemptFor(null, '5000.00', 'a', keys());
-  const unanswered = { ...attempt, unanswered: true };
-  assert.equal(refusalSettles(attempt, 'This exceeds your daily limit'), true);
-  assert.equal(refusalSettles(unanswered, 'This exceeds your daily limit'), false);
-  assert.equal(refusalSettles(unanswered, 'This withdrawal did not go through. Please start a new withdrawal.'), true);
+test('a stored withdrawal is read back whole or not at all', () => {
+  assert.deepEqual(parseWithdrawAttempt({ ...attempt, pin: '1234' }), attempt);
+  for (const bad of [null, 'x', { ...attempt, key: undefined }, { ...attempt, amount: 'abc' }, { ...attempt, total: 5050 }]) {
+    assert.equal(parseWithdrawAttempt(bad), null);
+  }
 });
 
 test('PIN refusals stay on the PIN pad', () => {

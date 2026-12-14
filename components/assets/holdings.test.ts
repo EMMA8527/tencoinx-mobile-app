@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildHoldings,
+  assetValueUsd,
   countUnpriced,
   findWalletAsset,
   isUnpriced,
@@ -9,6 +10,7 @@ import {
   networkHoldings,
   sameCoin,
   stripTestPrefix,
+  unpricedNote,
 } from './holdings.ts';
 import type { CryptoWalletAsset } from '../../types/crypto.ts';
 import type { MarketCoin } from '../../utils/market.ts';
@@ -59,6 +61,24 @@ test('isUnpriced: dust under half a cent is priced, not missing', () => {
 test('isUnpriced: a value from the server, or nothing held, is never unpriced', () => {
   assert.equal(isUnpriced(1, 3456, 3456), false);
   assert.equal(isUnpriced(0, 0, null), false);
+});
+
+test('the server says whether a coin has a price; an older one leaves it to be read off the value', () => {
+  const held = asset('MOON', '5000', '0');
+  assert.equal(assetValueUsd({ ...held, hasPrice: false }, 2), null);
+  // Priced, and really worth under a cent
+  assert.equal(assetValueUsd({ ...held, hasPrice: true }, null), 0);
+  assert.equal(assetValueUsd(held, null), null);
+  assert.equal(assetValueUsd(asset('MOON', '0.0001', '0.00'), 2), 0);
+  assert.equal(assetValueUsd(asset('USDT', '5', '5.00'), null), 5);
+  // An empty wallet is worth nothing whatever the price
+  assert.equal(assetValueUsd({ ...asset('MOON', '0', '0'), hasPrice: false }, null), 0);
+});
+
+test('a total says how many coins it leaves out', () => {
+  assert.equal(unpricedNote(0), null);
+  assert.match(unpricedNote(1) ?? '', /^1 coin has no price yet/);
+  assert.match(unpricedNote(3) ?? '', /^3 coins have no price yet/);
 });
 
 test('buildHoldings values, sorts and marks unpriced coins; zero balances are dropped', () => {

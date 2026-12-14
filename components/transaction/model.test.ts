@@ -228,17 +228,28 @@ test('links choose a tab and a status only the tab can filter by', () => {
   assert.equal(statusFromParam('money', 'bogus'), null);
 });
 
-test('the explorer link takes the chain slug, trusts the server link only for the right explorer, and never guesses a chain', () => {
+test('the explorer link is the one the server sends, named after its host', () => {
   const hash = '0xabc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abcd';
-  const server = `https://bscscan.com/tx/${hash}`;
-  assert.deepEqual(explorerLink({ blockchain: 'bsc', txHash: hash, explorerUrl: server }), { url: server, name: 'BscScan' });
-  // The server answered with Etherscan for a BSC row: rebuilt from the hash for the right chain
-  assert.equal(explorerLink({ blockchain: 'bsc', txHash: hash, explorerUrl: `https://etherscan.io/tx/${hash}` })?.url, server);
-  assert.equal(explorerLink({ blockchain: 'tron', txHash: 'a'.repeat(64), explorerUrl: null })?.name, 'Tronscan');
-  // The server falls back to Etherscan for a chain it does not know; the app shows no link instead
-  assert.equal(explorerLink({ blockchain: 'celo', txHash: hash, explorerUrl: `https://etherscan.io/tx/${hash}` }), null);
-  assert.equal(explorerLink({ blockchain: 'bsc', txHash: null, explorerUrl: null }), null);
-  assert.equal(explorerLink({ blockchain: 'bsc', txHash: 'x/../evil', explorerUrl: null }), null);
+  const link = (blockchain: string, explorerUrl: string | null) => explorerLink({ blockchain, explorerUrl });
+  const bsc = `https://bscscan.com/tx/${hash}`;
+  assert.deepEqual(link('bsc', bsc), { url: bsc, name: 'bscscan.com' });
+  // A chain this app has never heard of needs no new app
+  assert.equal(link('base', `https://basescan.org/tx/${hash}`)?.name, 'basescan.org');
+  assert.equal(link('tron', `https://tronscan.org/#/transaction/${hash}`)?.name, 'tronscan.org');
+  assert.equal(link('bsc', null), null);
+});
+
+test('only a whole https link is opened', () => {
+  const link = (explorerUrl: string) => explorerLink({ blockchain: 'bsc', explorerUrl });
+  for (const url of ['', 'http://bscscan.com/tx/1', 'javascript:alert(1)', 'bscscan.com/tx/1', 'https://', 'https://user@evil.test/', 'https://localhost/tx/1']) {
+    assert.equal(link(url), null, url);
+  }
+});
+
+test("an older server's Etherscan answer for a chain it did not know is not a link", () => {
+  const url = 'https://etherscan.io/tx/0xabc123';
+  assert.equal(explorerLink({ blockchain: 'celo', explorerUrl: url }), null);
+  assert.equal(explorerLink({ blockchain: 'ethereum', explorerUrl: url })?.name, 'etherscan.io');
 });
 
 test('the money detail adds up as the server says and names fee, total and credited', () => {
@@ -282,7 +293,7 @@ test('the crypto detail shows the network name, the addresses, the hash and an e
   assert.equal(all.find((r) => r.label === 'Amount')?.value, '25.50000000 USDT');
   assert.equal(all.find((r) => r.label === 'Network fee')?.value, '1.00000000 USDT');
   assert.equal(all.find((r) => r.label === 'Transaction hash')?.copyLabel, 'Copy transaction hash');
-  assert.equal(detail.explorer?.name, 'BscScan');
+  assert.equal(detail.explorer?.name, 'bscscan.com');
   assert.equal(detail.amount, '-25.5 USDT');
 });
 

@@ -1,4 +1,5 @@
 const { me, overview, settings } = require('../fixtures.cjs');
+const { fullPhone, never, restart, sameRequest } = require('../attempts.cjs');
 
 const account = (id, bankName, accountNumber, paymentMethod = 'BANK_TRANSFER', accountName = 'PAUL EMMA') => ({
   id, bankName, accountName, accountNumber, paymentMethod, paymentMethodId: 'pm', isDefault: id === 'a1', createdAt: '2026-11-01T00:00:00Z',
@@ -21,6 +22,7 @@ const inGhana = {
 };
 const unverified = { 'GET /user/me': { ...me, profile: { ...me.profile, identityVerified: false, kycStatus: 'not_verified' } } };
 const refused = (message, status = 400) => ({ $status: status, body: { statusCode: status, message } });
+const nothingDone = { $status: 503, body: { statusCode: 503, message: 'Withdrawals are temporarily unavailable. Please try again later.', code: 'NOTHING_DONE' } };
 
 const withdraw = '/pay/withdraw-fiat?code=NGN&symbol=%E2%82%A6';
 const methods = '/pay/payment-methods';
@@ -28,7 +30,8 @@ const methods = '/pay/payment-methods';
 const amount = (value) => async (page) => { await page.getByTestId('amount').fill(value); await page.waitForTimeout(300); };
 const review = async (page) => { await amount('5000')(page); await page.getByTestId('continue').click(); await page.getByTestId('withdraw').waitFor(); await page.waitForTimeout(500); };
 const pin = async (page) => { await review(page); await page.getByTestId('withdraw').click(); await page.waitForTimeout(900); };
-const send = async (page) => { await pin(page); for (const digit of '2580') { await page.getByRole('button', { name: digit, exact: true }).first().click(); } await page.waitForTimeout(1500); };
+const enterPin = async (page) => { for (const digit of '2580') { await page.getByRole('button', { name: digit, exact: true }).first().click(); } await page.waitForTimeout(1500); };
+const send = async (page) => { await pin(page); await enterPin(page); };
 const typeBank = async (page) => {
   await page.getByTestId('add-bank').click();
   await page.getByTestId('bank').click();
@@ -38,6 +41,11 @@ const typeBank = async (page) => {
   await page.getByTestId('account-number').fill('0098767712');
   await page.waitForTimeout(900);
 };
+
+const again = async (page) => { await page.getByRole('button', { name: 'Try again' }).click(); await page.waitForTimeout(900); await enterPin(page); };
+const another = async (page) => { await page.getByTestId('withdraw-checking-another').click(); await page.waitForTimeout(900); };
+const stored = { key: '0193b6a2-6f1e-7c3a-9d4e-2b8f5a1c7e90', sentAt: Date.parse('2026-12-12T13:03:00Z'), amount: '12000.00', fee: '120.00', total: '12120.00', feePercent: 1, accountId: 'a1', accountLabel: 'Access Bank •• 4821', currencySymbol: '₦' };
+const waiting = { tcx_open_withdrawals_u1: [stored] };
 
 module.exports = {
   api: {
@@ -67,8 +75,20 @@ module.exports = {
     { name: 'result-hold', route: withdraw, api: { 'POST /pay/withdraw': refused('Withdrawals are locked after a PIN reset. Please try again in 12 hours.', 403) }, act: send },
     { name: 'result-sent', route: withdraw, act: send },
     { name: 'result-checking', route: withdraw, api: { 'POST /pay/withdraw': refused('Something went wrong. Please try again.', 500) }, act: send },
-    { name: 'result-confirm-again', route: withdraw, api: { 'POST /pay/withdraw': refused('Something went wrong. Please try again.', 500) }, act: async (page) => { await send(page); await page.getByTestId('withdraw-checking-secondary').click(); await page.waitForTimeout(900); } },
+    { name: 'result-try-again', route: withdraw, api: { 'POST /pay/withdraw': 'offline' }, act: async (page) => { await send(page); await page.getByRole('button', { name: 'Try again' }).click(); await page.waitForTimeout(900); } },
+    { name: 'result-nothing-done-light', route: withdraw, dark: false, api: { 'POST /pay/withdraw': nothingDone }, act: send },
+    // The second answer promises that it did nothing itself: the first withdrawal is still being checked, under its key
+    { name: 'result-checking-nothing-done', route: withdraw, api: { 'POST /pay/withdraw': sameRequest(nothingDone) }, act: async (page) => { await send(page); await again(page); } },
     { name: 'result-refused-light', route: withdraw, dark: false, api: { 'POST /pay/withdraw': refused('This exceeds your daily limit of 50000.00 NGN. You can move up to 1200.00 NGN more this day. Verify your identity to raise it.') }, act: send },
+    { name: 'restarted-light', route: withdraw, dark: false, api: { 'POST /pay/withdraw': 'offline' }, act: async (page) => { await send(page); await restart(page); } },
+    { name: 'restarted-retry-dark', route: withdraw, api: { 'POST /pay/withdraw': sameRequest({ success: true, data: {} }) }, act: async (page) => { await send(page); await restart(page); await again(page); } },
+    { name: 'restarted-typed-again-light', route: withdraw, dark: false, api: { 'POST /pay/withdraw': sameRequest({ success: true, data: {} }) }, act: async (page) => { await send(page); await restart(page); await another(page); await send(page); } },
+    { name: 'restarted-fee-changed-dark', route: withdraw, storage: waiting, act: async (page) => { await page.getByRole('button', { name: 'Try again' }).click(); await page.waitForTimeout(900); } },
+    { name: 'restarted-ended-dark', route: withdraw, storage: waiting, api: { 'POST /pay/withdraw': refused('This withdrawal did not go through. Please start a new withdrawal.', 409) }, act: again },
+    { name: 'another-light', route: withdraw, dark: false, storage: waiting, act: another },
+    { name: 'another-dark', route: withdraw, storage: waiting, act: another },
+    { name: 'another-paused-dark', route: withdraw, storage: waiting, api: { 'GET /platform/settings': { data: { ...settings, fiatWithdrawalsEnabled: false } } }, act: another },
+    { name: 'not-saved-dark', route: withdraw, api: { 'POST /pay/withdraw': never }, act: async (page) => { await pin(page); await fullPhone(page); await enterPin(page); } },
     { name: 'methods-dark', route: methods, api: { 'GET /profile/payout-accounts': accounts } },
     { name: 'methods-light', route: methods, dark: false, api: inGhana },
     { name: 'methods-empty-375', route: methods, width: 375, api: { 'GET /profile/payout-accounts': { success: true, data: [] } } },

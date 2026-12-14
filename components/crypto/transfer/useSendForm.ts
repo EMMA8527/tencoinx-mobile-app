@@ -7,7 +7,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { checkAddress, familyOf, parseScannedAddress, type AddressNetwork } from './address';
 import type { SendDetails } from './sendAttempts';
 import { findCoin, findNetwork, type ReceiveCoin, type SendCoin, type SendNetwork } from './transferData';
-import { amountIssue, approxUsd, compareDecimals, feeIssue, normalizeAmount } from './transferMath';
+import { amountIssue, approxUsd, compareDecimals, feeIssue, normalizeAmount, outgoingNote } from './transferMath';
 import { useSendQuote } from './useTransferData';
 
 const FEE_UNAVAILABLE = "We couldn't get the network fee. Check your connection and try again.";
@@ -64,7 +64,7 @@ export function useSendForm({ coins, supported, initialSymbol }: SendFormInput) 
       ? amountIssue(finalAmount, {
           symbol: coin.symbol,
           networkName: network.name,
-          balance: network.balance,
+          available: network.available,
           worth,
           limits: { min: platformStatus.cryptoSendMin, max: platformStatus.cryptoSendMax },
           balanceHidden: !balanceVisible,
@@ -83,8 +83,8 @@ export function useSendForm({ coins, supported, initialSymbol }: SendFormInput) 
       ? feeIssue(quote, {
           symbol: coin.symbol,
           networkName: network.name,
-          feeTokenBalance:
-            findCoin(coins, quote.feeToken)?.networks.find((candidate) => candidate.slug === network.slug)?.balance ?? '0',
+          feeTokenAvailable:
+            findCoin(coins, quote.feeToken)?.networks.find((candidate) => candidate.slug === network.slug)?.available ?? '0',
         })
       : null;
   const quoteFailure = quoteError ? requestErrorText(quoteError, FEE_UNAVAILABLE) : null;
@@ -182,7 +182,14 @@ export function useSendForm({ coins, supported, initialSymbol }: SendFormInput) 
 
     amount,
     setAmount,
-    useMax: () => network && setAmount(normalizeAmount(network.balance)),
+    /** Null while there is nothing to fill in. */
+    useMax:
+      network && compareDecimals(network.available, '0') === 1 ? () => setAmount(normalizeAmount(network.available)) : null,
+    /** Part of the balance is already leaving. */
+    outgoing:
+      coin && network
+        ? outgoingNote(network, { symbol: coin.symbol, networkName: network.name, balanceHidden: !balanceVisible })
+        : null,
     amountError: amountProblem ?? (!hasAmount && submitted ? 'Enter an amount.' : undefined),
     amountUsd: worth && hasAmount ? approxUsd(finalAmount, worth) : null,
     receivesUsd: worth && quote ? approxUsd(quote.receives, worth) : null,
