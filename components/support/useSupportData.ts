@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
-import { api } from '@/services/api';
+import { api, type SupportCaller } from '@/services/api';
 import { useInView } from '@/hooks/useInView';
 import { requestOutcome } from '@/components/ui/requestError';
 import {
@@ -23,17 +23,28 @@ import {
 import { countAfterReading, listAfterReading, mergeMessages, nextCheckMs } from './ticketRules';
 
 /**
- * Everything the support screens read from and write to the server. It needs a customer id and a way to get a session
- * token, nothing else: no wallet, no profile and no balance. A support-only sign-in changes `useSupportSession` alone.
+ * Everything the support screens read from and write to the server. It needs a customer id and what to sign a request
+ * with, nothing else: no wallet, no profile and no balance. `supportOnly`: they are signed in to support alone (D-039),
+ * and nothing on the screen may lead out of it.
  */
-export function useSupportSession(): { userId: string | null; requireToken: () => Promise<string> } {
-  const { user, userProfile, getToken } = useAuth();
-  const requireToken = useCallback(async () => {
-    const token = await getToken();
-    if (!token) throw new Error('Sign in again to continue.');
-    return token;
-  }, [getToken]);
-  return { userId: user?.id ?? userProfile?.id ?? null, requireToken };
+export function useSupportSession(): {
+  supportOnly: boolean;
+  userId: string | null;
+  requireToken: () => Promise<SupportCaller>;
+} {
+  const { session, getToken } = useAuth();
+  const credential = session.kind === 'support' ? session.credential : null;
+  const requireToken = useCallback(async (): Promise<SupportCaller> => {
+    // Its own credential, never looked for where a full session's token is kept
+    const caller = credential ?? (await getToken());
+    if (!caller) throw new Error('Sign in again to continue.');
+    return caller;
+  }, [credential, getToken]);
+  return {
+    supportOnly: session.kind === 'support',
+    userId: session.kind === 'support' || session.kind === 'full' ? session.userId : null,
+    requireToken,
+  };
 }
 
 /** The key prefix push notices invalidate. */
@@ -138,7 +149,7 @@ export interface Conversation {
  * conversation is. O(pages) requests the first time, O(1) after. Reading marks the request read on the server.
  */
 async function lookAtConversation(
-  token: string,
+  token: SupportCaller,
   id: string,
   previous: Conversation | undefined,
 ): Promise<Conversation> {

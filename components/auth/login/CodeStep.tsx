@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BackHandler } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Smartphone } from 'lucide-react-native';
-import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/useToast';
 import { Button } from '@/components/ui/Button';
 import { CodeInput } from '@/components/ui/CodeInput';
@@ -20,7 +19,10 @@ export const RESEND_PAUSE_MS = 60_000;
 
 export interface CodeStepProps {
   email: string;
-  userId: string;
+  /** "Log in", or "Sign in to support". */
+  actionLabel: string;
+  /** Checks the code. When it answers with a refusal that leads to another step, this step is replaced. */
+  verify: (code: string) => Promise<AuthReply>;
   /** Asks for another code. The server has no resend endpoint: it takes the password again. */
   resendCode: () => Promise<AuthReply>;
   /** False once the password is gone (the app was in the background, or a resend failed); then it is asked for again. */
@@ -30,20 +32,23 @@ export interface CodeStepProps {
   onSignedIn?: () => void;
   /** This step opens the lock: nothing in it leads to another screen. */
   locked: boolean;
+  /** The note on what a new phone changes. Not for a support-only sign-in, which changes nothing. */
+  newPhoneNote: boolean;
 }
 
-/** The second step of a password log-in: the six digits from the email. */
+/** The second step of a sign-in with a password: the six digits from the email. */
 export function CodeStep({
   email,
-  userId,
+  actionLabel,
+  verify,
   resendCode,
   canResend,
   onPasswordNeeded,
   onBack,
   onSignedIn,
   locked,
+  newPhoneNote,
 }: CodeStepProps) {
-  const { verifyLogin } = useAuth();
   const router = useRouter();
   const toast = useToast();
   const check = useAuthRequest();
@@ -70,7 +75,7 @@ export function CodeStep({
       return;
     }
     resend.clearFailure();
-    const reply = await check.run(() => verifyLogin(userId, value));
+    const reply = await check.run(() => verify(value));
     if (reply === null) return;
     setCode('');
     if (reply.success) onSignedIn?.();
@@ -131,13 +136,13 @@ export function CodeStep({
       />
       <RequestStatus request={{ slow: check.slow || resend.slow, waitSeconds: check.waitSeconds || resend.waitSeconds }} />
       <Button
-        label="Log in"
+        label={actionLabel}
         onPress={() => void submit(code)}
         loading={check.busy}
         disabled={waiting || resend.busy}
         testID="login-code-submit"
       />
-      {locked ? null : (
+      {locked || !newPhoneNote ? null : (
         <NoticeCard
           icon={Smartphone}
           title="Logging in on a new phone?"

@@ -11,6 +11,7 @@ import { AuthScreen } from './AuthScreen';
 import { emailProblem, maskEmail, normalizeEmail } from './authText';
 import { FailureBanner, RequestStatus } from './RequestNotes';
 import { SignUpLink } from './SignUpLink';
+import { ACCOUNT_RESTRICTED, userIdOf } from './signInRules';
 import { useAuthRequest } from './useAuthRequest';
 import { useClearSecrets } from './useClearSecrets';
 import { readLastEmail } from './useLastEmail';
@@ -25,14 +26,10 @@ export interface PasswordStepProps {
   onUsePin?: () => void;
   /** The password was right and a code is on its way. */
   onCodeSent: (sent: { userId: string; password: string }) => void;
+  /** The password was right, and the account is restricted: support is still open to it. */
+  onRestricted: (password: string) => void;
   /** Set when this step opens the lock: `email` is fixed, and leaving for the password reset logs out first. */
   locked?: { onForgotPassword: () => void };
-}
-
-/** `login` answers with untyped data; a reply without a user id cannot be continued. */
-export function userIdOf(data: unknown): string | null {
-  if (typeof data !== 'object' || data === null || !('userId' in data)) return null;
-  return typeof data.userId === 'string' && data.userId !== '' ? data.userId : null;
 }
 
 export function PasswordStep({
@@ -42,6 +39,7 @@ export function PasswordStep({
   passwordNeededAgain,
   onUsePin,
   onCodeSent,
+  onRestricted,
   locked,
 }: PasswordStepProps) {
   const { login, clearLocalAppData } = useAuth();
@@ -76,6 +74,10 @@ export function PasswordStep({
     });
     if (reply === null) return;
     setPassword('');
+    if (reply.code === ACCOUNT_RESTRICTED) {
+      onRestricted(password);
+      return;
+    }
     if (reply.success && typeof reply.data === 'string') onCodeSent({ userId: reply.data, password });
   };
 

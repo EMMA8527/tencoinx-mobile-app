@@ -15,7 +15,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { requestErrorText } from '@/components/ui/requestError';
 import { layout, radii, spacing } from '@/constants/layout';
 import { openExternalLink } from '@/utils/openLink';
-import { DetailHero, DetailSections, StatusExplainer, TradeProgress } from './DetailBody';
+import { DetailHero, DetailSections, StatusExplainer, TakenBack, TradeProgress } from './DetailBody';
 import { aboutTransaction } from '@/components/support/supportModel';
 import { buildDetail } from './detail';
 import { useGoBack } from './hooks';
@@ -133,6 +133,7 @@ export function DetailScreen({ kind, reference }: DetailScreenProps) {
         ) : null}
         <DetailHero detail={detail} />
         <StatusExplainer detail={detail} />
+        <TakenBack detail={detail} />
         <TradeProgress detail={detail} />
         <DetailSections detail={detail} />
         {detail.explorer ? (

@@ -44,7 +44,7 @@ export default function NewRequestScreen() {
   const params = useLocalSearchParams<{ kind?: string | string[]; id?: string | string[]; reference?: string | string[] }>();
   const about = readAboutParams(params);
 
-  const { userId } = useSupportSession();
+  const { userId, supportOnly } = useSupportSession();
   const form = useRequestForm(userId, about);
   const server = useSupportApi();
   const cache = useSupportCache();
@@ -122,7 +122,11 @@ export default function NewRequestScreen() {
       errorFocusSignal={focusSignal}
     >
       <View style={styles.stack}>
-        <Text color="textSecondary">{"Tell us what happened. We answer here in the app, and we'll send you a notice when we do."}</Text>
+        <Text color="textSecondary">
+          {supportOnly
+            ? "Tell us what happened. We answer here, and we'll email you when we do."
+            : "Tell us what happened. We answer here in the app, and we'll send you a notice when we do."}
+        </Text>
 
         {!draft ? (
           <View style={styles.stack} accessible accessibilityLabel="Loading" accessibilityRole="progressbar">
@@ -150,7 +154,14 @@ export default function NewRequestScreen() {
                 />
               </Card>
             ) : (
-              <InfoLine icon={Receipt} text="Asking about a payment? Open it in your transactions and tap Get help with this." />
+              <InfoLine
+                icon={Receipt}
+                text={
+                  supportOnly
+                    ? 'Asking about a payment? Say when it was and how much.'
+                    : 'Asking about a payment? Open it in your transactions and tap Get help with this.'
+                }
+              />
             )}
 
             <SelectField

@@ -1,10 +1,13 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import secureStorage from "@/utils/secureStorage";
 import createContextHook from "@nkzw/create-context-hook";
-import { SessionEndedError } from "@/services/apiError";
+import { ApiError, SessionEndedError } from "@/services/apiError";
 import { appLock, isLocked } from "@/services/lockDevice";
 import { pushDevice } from "@/services/pushDevice";
 import { api, onSessionRefused } from "@/services/api";
+import { supportDesk } from "@/services/supportDevice";
+import { readSupportSignIn } from "@/services/supportSession";
+import type { AppSession } from "@/utils/authGate";
 import {
   VipTier,
   getVipTierByVolume,
@@ -27,6 +30,20 @@ async function removeLeftovers(): Promise<void> {
   await secureStorage.setItem(STORAGE_KEYS.CLEANED_UP, CLEAN_UP);
 }
 
+/** What a log-in request came to. `code` is the server's own name for a refusal (`ACCOUNT_RESTRICTED`, `ACCOUNT_OPEN`). */
+export interface SignInReply {
+  success: boolean;
+  message?: string;
+  code?: string;
+  data?: unknown;
+}
+
+const signInFailure = (error: unknown): SignInReply => ({
+  success: false,
+  message: error instanceof Error ? error.message : undefined,
+  code: error instanceof ApiError ? error.code : undefined,
+});
+
 /** An unlock with the phone's biometrics waits this long for the server to say the session is still good. */
 const SESSION_CHECK_MS = 4000;
 
@@ -48,7 +65,13 @@ function checkSession(token: string): Promise<SessionCheck> {
 
 export const [AuthProvider, useAuth] = createContextHook(() => {
   const queryClient = useQueryClient();
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [fullSession, setIsAuthenticated] = useState<boolean>(false);
+  const support = useSyncExternalStore(supportDesk.subscribe, supportDesk.getState, supportDesk.getState);
+  /** False until the phone's storage has said which kind of session it holds, if any. */
+  const [storageRead, setStorageRead] = useState<boolean>(false);
+  // A support-only sign-in is never a full session, whatever else is still being cleared: everything that asks for this
+  // stays closed
+  const isAuthenticated = fullSession && support.kind !== "active";
   const [user, setUser] = useState<AppUser | null>(null);
   const [userProfile, setUserProfile] = useState<MeResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -91,6 +114,8 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         secureStorage.setItem(STORAGE_KEYS.LAST_EMAIL, userData.email),
         secureStorage.setItem(STORAGE_KEYS.USER_ID, userData.id),
       ]);
+      // After the new token: a phone that stops in between holds both, and the next launch keeps the full one
+      await supportDesk.forget();
       setUser(userData);
       setIsAuthenticated(true);
       setSessionExpired(false);
@@ -209,6 +234,8 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         }
 
         if (token && storedUser) {
+          await supportDesk.forget();
+          setStorageRead(true);
           setUser(normalizeUser(JSON.parse(storedUser)));
 
           // Away too long: the account is loaded once the customer has opened the lock (`unlockWithPin`, `unlock`)
@@ -223,7 +250,10 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
           setUserProfile(freshUser);
           setIsAuthenticated(true);
         } else {
+          // First: it empties the cache, and the support screens start loading as soon as they are restored
           await clearAuthSession();
+          await supportDesk.restore();
+          setStorageRead(true);
         }
       } catch (e) {
         if (e instanceof SessionEndedError) {
@@ -251,9 +281,17 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     () =>
       onSessionRefused((token) => {
         if (token === currentToken.current) appLock.endSession();
+        supportDesk.refused(token);
       }),
     [],
   );
+
+  // However a support-only sign-in ended, what it loaded goes with it. Drafts are in storage, under the customer's id
+  const supportActive = support.kind === "active";
+  useEffect(() => {
+    if (!supportActive) return undefined;
+    return () => queryClient.clear();
+  }, [supportActive, queryClient]);
 
   const getToken = useCallback(
     (): Promise<string | null> => secureStorage.getItem(STORAGE_KEYS.TOKEN),
@@ -275,14 +313,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   }, [getToken]);
 
   const login = useCallback(
-    async (
-      email: string,
-      password: string,
-    ): Promise<{
-      success: boolean;
-      message?: string;
-      data?: any;
-    }> => {
+    async (email: string, password: string): Promise<SignInReply> => {
       try {
         const {
           userId,
@@ -294,11 +325,24 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         return { success, data: { userId } };
       } catch (err: any) {
         console.log("[Auth] login failed,", err);
-        return { success: false, message: err?.message };
+        return signInFailure(err);
       }
     },
     [],
   );
+
+  /**
+   * The password step of a support-only sign-in. The id goes to the code step and nowhere else: the account this phone
+   * remembers for the PIN stays as it is.
+   */
+  const askForSupport = useCallback(async (email: string, password: string): Promise<SignInReply> => {
+    try {
+      const { userId } = await api.auth.login(email, password, true);
+      return { success: true, data: { userId } };
+    } catch (err) {
+      return signInFailure(err);
+    }
+  }, []);
 
   const loginWithPin = useCallback(
     async (
@@ -410,14 +454,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   }, [isLoading, resumeSession]);
 
   const verifyLogin = useCallback(
-    async (
-      userId: string,
-      code: string,
-    ): Promise<{
-      success: boolean;
-      message?: string;
-      data?: any;
-    }> => {
+    async (userId: string, code: string): Promise<SignInReply> => {
       try {
         const {
           success = false,
@@ -425,7 +462,8 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
           accessToken,
         } = await api.auth.verifyLogin(userId, code);
 
-        if (!accessToken) {
+        // A support-only answer has no user: it must never open the app
+        if (!accessToken || !userData) {
           throw new Error("Verification response is missing token data.");
         }
 
@@ -435,10 +473,25 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         return { success, data: userData };
       } catch (err: any) {
         console.log("[Auth] verifyLogin failed,", err);
-        return { success: false, message: err?.message };
+        return signInFailure(err);
       }
     },
     [startSession],
+  );
+
+  /** The code step of a support-only sign-in. Only now does it take the place of a full session this phone had. */
+  const enterSupport = useCallback(
+    async (userId: string, code: string): Promise<SignInReply> => {
+      try {
+        const session = readSupportSignIn(await api.auth.verifySupportLogin(userId, code), userId, Date.now());
+        if (!session) throw new Error("Verification response is missing token data.");
+        await supportDesk.start(session, clearAuthSession);
+        return { success: true };
+      } catch (err) {
+        return signInFailure(err);
+      }
+    },
+    [clearAuthSession],
   );
 
   const forgotPassword = useCallback(
@@ -611,8 +664,19 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     [isAuthenticated, user, isVerified],
   );
 
+  const userId = user?.id ?? userProfile?.id ?? null;
+  const session: AppSession = useMemo(() => {
+    if (support.kind === "active") return { kind: "support", ...support.session };
+    if (isAuthenticated) return { kind: "full", userId };
+    if (!storageRead) return { kind: "opening" };
+    return isLoading ? { kind: "resuming" } : { kind: "none", supportEnded: support.ended };
+  }, [support, isAuthenticated, userId, storageRead, isLoading]);
+
   return useMemo(
     () => ({
+      session,
+      askForSupport,
+      enterSupport,
       isAuthenticated,
       isAppMember,
       user,
@@ -655,6 +719,9 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       refreshUserProfile,
     }),
     [
+      session,
+      askForSupport,
+      enterSupport,
       isAuthenticated,
       isAppMember,
       user,

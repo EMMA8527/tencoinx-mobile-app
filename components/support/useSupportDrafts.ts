@@ -18,7 +18,8 @@ const SAVE_DELAY_MS = 600;
  * background, so a draft survives any of them. `write` must be safe to call with the same value twice.
  */
 function useSaveSoon<T>(write: (value: T) => void) {
-  const pending = useRef<{ value: T } | null>(null);
+  // With the writer of the moment it was typed: a session can end before the write, and its customer keeps the draft
+  const pending = useRef<{ value: T; write: (value: T) => void } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const writeRef = useRef(write);
   writeRef.current = write;
@@ -27,12 +28,12 @@ function useSaveSoon<T>(write: (value: T) => void) {
     clearTimeout(timer.current);
     const waiting = pending.current;
     pending.current = null;
-    if (waiting) writeRef.current(waiting.value);
+    if (waiting) waiting.write(waiting.value);
   }, []);
 
   const saveSoon = useCallback(
     (value: T) => {
-      pending.current = { value };
+      pending.current = { value, write: writeRef.current };
       clearTimeout(timer.current);
       timer.current = setTimeout(flush, SAVE_DELAY_MS);
     },

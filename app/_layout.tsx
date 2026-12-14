@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Stack, useRouter, useSegments } from "expo-router";
+import { Stack, useRouter, useSegments, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as SystemUI from "expo-system-ui";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -9,6 +9,7 @@ import { LaunchAnimation } from "@/components/LaunchAnimation";
 import { InputWatch } from "@/components/lock/InputWatch";
 import { LockHost } from "@/components/lock/LockHost";
 import { PushHost } from "@/components/notifications/PushHost";
+import { gateMove, SUPPORT_HOME } from "@/utils/authGate";
 import { loginRoute } from "@/utils/loginRoute";
 import { Cover } from "@/components/ui/Cover";
 import { ToastHost } from "@/components/ui/Toast";
@@ -35,23 +36,17 @@ const queryClient = new QueryClient();
  *   - Returning user, no active session            -> login
  *   - Active session restored                      -> stays in (tabs)
  *
- * Every screen needs a session except the ones named in PUBLIC_ROOTS, so a screen added later is protected by default,
- * and logging out on any screen leads to login. A session the server ended while the app is open shows the lock over the
- * screen instead (components/lock), so the customer carries on where they were.
+ *   - Support-only sign-in (D-039)                 -> help and support, and nothing else
+ *
+ * Which screens a session opens is decided in utils/authGate.ts. A full session the server ended while the app is open
+ * shows the lock over the screen instead (components/lock), so the customer carries on where they were.
  */
-const PUBLIC_ROOTS: ReadonlySet<string> = new Set([
-  "auth",
-  "support",
-  "security-safety",
-  "device-switch",
-  "+not-found",
-]);
 
 /** What the customer chose on the lock before it logged them out. */
 type LeftLockFor = "another-account" | "forgot-password";
 
 function useAuthGate() {
-  const { isLoading, isAuthenticated, hasLoggedInBefore, sessionExpired } = useAuth();
+  const { session, hasLoggedInBefore, sessionExpired } = useAuth();
   const segments = useSegments();
   const router = useRouter();
   // Stays false while auth is loading or a redirect is pending, so the
@@ -61,33 +56,43 @@ function useAuthGate() {
   const leftLockFor = useRef<LeftLockFor | null>(null);
 
   useEffect(() => {
-    if (isLoading) return;
-
-    const root = segments[0];
-    const inProtectedArea = !PUBLIC_ROOTS.has(root ?? "(tabs)");
-    const inAuthEntry = root === "auth";
-
-    if (!isAuthenticated && inProtectedArea) {
-      // Redirect pending — keep the screen covered until we land on
-      // login/auth/onboarding so the protected screen never flashes.
+    const move = gateMove(session, segments);
+    /** Redirect pending: the screen stays covered until we land, so a protected one never flashes. */
+    const leaveFor = (href: Href) => {
       setIsRouted(false);
       // Screens further back in the stack still hold what the last customer typed and saw
       if (router.canDismiss()) router.dismissAll();
-      router.replace(leftLockFor.current ? "/auth/login" : loginRoute(hasLoggedInBefore, sessionExpired));
-    } else if (isAuthenticated && inAuthEntry) {
-      setIsRouted(false);
-      router.replace("/(tabs)");
-    } else {
-      // On the correct screen, no redirect pending — reveal the UI.
-      setIsRouted(true);
-      if (isAuthenticated) return;
-      // Only now: the lock hides the last customer's screen until it is gone
-      appLock.turnOff();
-      const reason = leftLockFor.current;
-      leftLockFor.current = null;
-      if (reason === "forgot-password") router.push("/auth/forgot-password");
+      router.replace(href);
+    };
+
+    switch (move.kind) {
+      case "wait":
+        return;
+      case "login":
+        leaveFor(leftLockFor.current ? "/auth/login" : loginRoute(hasLoggedInBefore, sessionExpired));
+        return;
+      case "supportEnded":
+        leaveFor({ pathname: "/auth/support-ended", params: { reason: move.reason } });
+        return;
+      case "support":
+        leaveFor(SUPPORT_HOME);
+        return;
+      case "home":
+        setIsRouted(false);
+        router.replace("/(tabs)");
+        return;
+      case "stay": {
+        // On the correct screen, no redirect pending — reveal the UI.
+        setIsRouted(true);
+        if (session.kind === "full") return;
+        // Only now: the lock hides the last customer's screen until it is gone
+        appLock.turnOff();
+        const reason = leftLockFor.current;
+        leftLockFor.current = null;
+        if (reason === "forgot-password") router.push("/auth/forgot-password");
+      }
     }
-  }, [isLoading, isAuthenticated, hasLoggedInBefore, sessionExpired, segments, router]);
+  }, [session, hasLoggedInBefore, sessionExpired, segments, router]);
 
   const noteLeavingLock = useCallback((reason: LeftLockFor) => {
     leftLockFor.current = reason;
@@ -119,6 +124,7 @@ function RootLayoutNav() {
           name="auth/login"
           options={{ title: "Log In" }}
         />
+        <Stack.Screen name="auth/support-ended" options={{ title: "Support sign-in ended" }} />
         <Stack.Screen
           name="auth/signup"
           options={{ title: "Sign Up" }}

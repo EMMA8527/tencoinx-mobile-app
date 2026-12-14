@@ -3,7 +3,7 @@
  * Rows say what the server said (its title, its signed money figure); the app adds only the time of day, in the
  * device's time zone, and the status word from `status.ts`.
  */
-import { clockTime, dayKey, dayLabel, formatSignedCrypto, type TimeOptions } from './format';
+import { clockTime, dayKey, dayLabel, formatFiat, formatSignedCrypto, type TimeOptions } from './format';
 import { cryptoStatusView, moneyStatusView, tradeStatusView } from './status';
 import type { StatusTone, Tx } from './types';
 
@@ -33,7 +33,7 @@ export function toRowModel(tx: Tx, time: TimeOptions = {}): RowModel {
         reference: tx.reference,
         direction: tx.direction === 'credit' ? 'in' : 'out',
         title: tx.title,
-        time: clock,
+        time: tx.takenBack === null ? clock : `${clock} · Taken back ${formatFiat(tx.takenBack, tx.symbol)}`,
         amount: tx.formattedAmount,
         status: { label: status.label, tone: status.tone },
       };
